@@ -70,3 +70,21 @@ def test_bundle_stats(tmp_path):
     assert s["js_kb"] > 0 and s["largest"][0]["file"] == "a.js"
     bigger = dict(s, js_kb=s["js_kb"] + 5)
     assert bundle_gate(s, bigger, {}) and not bundle_gate(s, s, {})
+
+
+def test_target():
+    from app_improver.measure import parse_target, target_status
+    t = parse_target("LCP<2500, performance>=90")
+    pages = {"/": {"scores": {"performance": 92}, "numeric": {"LCP": 3000}}}
+    missing = target_status(t, pages)
+    assert len(missing) == 1 and "LCP" in missing[0]
+    import pytest
+    with pytest.raises(ValueError):
+        parse_target("LCP environ 2s")
+
+
+def test_detect_stack(tmp_path):
+    import json
+    from app_improver.agent import detect_stack
+    (tmp_path / "package.json").write_text(json.dumps({"dependencies": {"next": "15", "react": "19"}}))
+    assert "Next.js" in detect_stack(tmp_path) and "React" in detect_stack(tmp_path)

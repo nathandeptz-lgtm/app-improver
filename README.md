@@ -15,6 +15,8 @@ Claude Opus 5.5.
 | `app-improver audit` | Mesure et inspecte l'appli, écrit un rapport des problèmes numérotés et classés par gravité. Ne modifie rien. |
 | `app-improver improve --focus perf\|ui\|both` | Corrige les problèmes les plus rentables, un commit par amélioration, et ouvre une PR. |
 | `app-improver improve --only 1,3` | Plan validé : ne traite que les constats 1 et 3 du dernier audit. |
+| `app-improver improve --target "LCP<2500, performance>=90"` | Enchaîne jusqu'à 3 passes tant que l'objectif n'est pas atteint et que l'agent progresse. |
+| `app-improver improve --focus seo` | SEO technique (balises, structure, données structurées). |
 | `app-improver build "Une page Paramètres avec mode sombre"` | Écrit une spec, puis crée l'écran avec tes composants et ton style, ajoute les tests, le mesure, ouvre une PR. Options : `--image maquette.png`, `--issue 12`. |
 | `app-improver review --pr 42` | Lit les commentaires des relecteurs sur la PR et les applique. Aussi déclenché en commentant `/app-improver` sur la PR. |
 | `app-improver guard --pr 42` | Sans IA, donc gratuit : compare la branche à sa base (scores, LCP, TBT, CLS, poids du JS) et commente la PR. Tourne sur toutes les PR. |
@@ -39,7 +41,10 @@ défauts connus, et la réponse d'App Improver :
 | Agents qui poussent, suppriment ou lisent des secrets. | **Garde-fous** : l'agent ne peut ni pousser, ni faire de `git` lui-même, ni toucher `.env`, les workflows CI, les fichiers protégés, ni lancer de script téléchargé. Ce qu'il n'a pas validé par un commit est jeté. |
 | Coût qui dérape. | Plafond `max_budget_usd` et `max_turns` par passe. |
 
-La version 0.3 ajoute 13 fonctions reprises des meilleurs agents existants (Aider, SWE-agent,
+La version 0.4 s'appuie sur une étude de **1 000 agents open source** (catalogue en tableur
+`catalogue-agents.xlsx`) : guides experts perf / interface / accessibilité / SEO, profil de design
+pour rester dans le style du produit, objectif chiffré en plusieurs passes, mémoire relue dans les
+PR, parcours utilisateurs à préserver, preuves rejouables. La version 0.3 avait ajouté 13 fonctions reprises des meilleurs agents existants (Aider, SWE-agent,
 Cline, OpenHands, bolt, Lighthouse CI, Unlighthouse…) : voir **[COMPARATIF.md](COMPARATIF.md)**, qui
 détaille aussi les 12 fonctions écartées et pourquoi.
 
@@ -107,6 +112,7 @@ app_improver/
   agent.py       orchestration : référence, agent, contre-mesure, PR
   guard.py       mode garde sans IA : base contre branche
   discover.py    découverte automatique des pages
+  playbooks/     guides experts lus par l'agent : performance, interface, accessibilité, SEO
   prompts.py     consignes de l'agent et format du rapport
   tools.py       outils de l'agent : mesure, capture, axe, poids du build, vérifs, commit, annulation
   measure.py     Lighthouse en médiane, CrUX, contrôle anti-régression

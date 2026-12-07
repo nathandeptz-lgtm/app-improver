@@ -13,12 +13,16 @@ on:
         options: [improve, audit, build, review]
         default: improve
       focus:
-        description: "perf, ui ou both (audit et improve)"
+        description: "perf, ui, seo ou both (audit et improve)"
         type: choice
-        options: [both, perf, ui]
+        options: [both, perf, ui, seo]
         default: both
       description:
         description: "Mode build : l'écran ou la fonctionnalité à créer"
+        type: string
+        default: ""
+      target:
+        description: "Mode improve : objectif chiffré, ex. LCP<2500, performance>=90 (facultatif)"
         type: string
         default: ""
       pr:
@@ -114,6 +118,7 @@ jobs:
           FOCUS: ${{ inputs.focus || 'both' }}
           DESCRIPTION: ${{ inputs.description }}
           PR_INPUT: ${{ inputs.pr }}
+          TARGET: ${{ inputs.target }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
           git config user.name "app-improver[bot]"
@@ -126,6 +131,8 @@ jobs:
             app-improver review --pr "$PR_INPUT"
           elif [ "$MODE" = "build" ]; then
             app-improver build "$DESCRIPTION"
+          elif [ "$MODE" = "improve" ] && [ -n "$TARGET" ]; then
+            app-improver improve --focus "$FOCUS" --target "$TARGET"
           else
             app-improver "$MODE" --focus "$FOCUS"
           fi

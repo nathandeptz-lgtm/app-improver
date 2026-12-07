@@ -20,7 +20,8 @@ class AppConfig:
     pages: list[str] = field(default_factory=lambda: ["/"])  # pages à auditer, ou ["auto"]
     max_pages: int = 8               # en mode "auto" : pages découvertes à mesurer au plus
     dist_dir: str = ""               # dossier du build (ex. "dist") pour suivre le poids du JS/CSS
-    lint_file_cmd: str = ""          # lint d'un fichier après chaque modif, ex. "npx eslint {file}"
+    lint_file_cmd: str = ""
+    flows: list[str] = field(default_factory=list)  # parcours à garder fonctionnels, en langage courant          # lint d'un fichier après chaque modif, ex. "npx eslint {file}"
     ready_timeout_s: int = 90
     production_url: str = ""         # URL publique, pour les données terrain CrUX (CRUX_API_KEY)
 
@@ -45,7 +46,9 @@ class AppConfig:
     branch_prefix: str = "app-improver"
     draft_pr: bool = False
     max_open_prs: int = 2            # n'ouvre pas de nouvelle PR si autant attendent déjà une relecture
-    rules_file: str = "APP_IMPROVER.md"  # consignes propres au projet, lues à chaque passe
+    rules_file: str = "APP_IMPROVER.md"
+    memory_file: str = ".github/app-improver-memory.md"  # leçons apprises, mises à jour via les PR
+    max_rounds: int = 3              # mode --target : passes successives au plus pour atteindre la cible  # consignes propres au projet, lues à chaque passe
 
     @classmethod
     def load(cls, repo: Path) -> "AppConfig":

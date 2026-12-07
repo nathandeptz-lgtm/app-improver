@@ -37,6 +37,16 @@ Ce que « interface » couvre : hiérarchie visuelle, alignements et espacements
 contraste (WCAG AA), tailles de cible tactile (44px), états vides/chargement/erreur, responsive,
 accessibilité (labels, alt, focus visible, rôles ARIA, navigation clavier), micro-copie claire.
 
+Guides experts (lis celui qui correspond avant de corriger, avec Read) :
+{playbooks}
+
+Parcours utilisateurs : si une liste de parcours est fournie, vérifie avec le navigateur (outils
+chrome-devtools) qu'ils marchent toujours après tes changements d'interface, avant commit_change.
+
+Mémoire : si des leçons des passes précédentes sont fournies, tiens-en compte. À la fin, note dans
+`lessons` 0 à 3 leçons durables sur CE projet (ce qui marche, ce qui casse, une particularité),
+utiles à la prochaine passe. Pas de généralités.
+
 Règles strictes
 - N'exécute jamais git toi-même (commit, push, reset…) : utilise commit_change et
   undo_last_change. L'outil ouvre la PR.
@@ -49,7 +59,7 @@ Règles strictes
 REPORT_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["title", "summary", "findings", "changes", "checks_passed", "follow_ups"],
+    "required": ["title", "summary", "findings", "changes", "checks_passed", "follow_ups", "lessons"],
     "properties": {
         "title": {"type": "string", "description": "Titre court de la PR, en français"},
         "summary": {"type": "string", "description": "2 à 4 phrases : ce qui a été fait et le gain"},
@@ -83,12 +93,24 @@ REPORT_SCHEMA = {
         },
         "checks_passed": {"type": "boolean"},
         "follow_ups": {"type": "array", "items": {"type": "string"}},
+        "lessons": {"type": "array", "items": {"type": "string"},
+                    "description": "Leçons durables sur ce projet pour les prochaines passes"},
     },
 }
 
 
+def system(playbook_dir: str) -> str:
+    names = {"performance": "performance (LCP, TBT/INP, CLS, réseau, par framework)",
+             "interface": "interface et design (hiérarchie, espacements, états, anti-UI générique)",
+             "accessibilite": "accessibilité WCAG 2.2 AA", "seo": "SEO technique"}
+    lines = "\n".join(f"- {playbook_dir}/{k}.md : {v}" for k, v in names.items())
+    return SYSTEM.replace("{playbooks}", lines)
+
+
 def _context(cfg: AppConfig, extra: str = "") -> str:
     pages = ", ".join(cfg.pages)
+    flows = ("Parcours à garder fonctionnels :\n" + "\n".join(f"- {f}" for f in cfg.flows) + "\n"
+             if cfg.flows else "")
     cmds = {
         "build": cfg.build_cmd, "démarrage": cfg.start_cmd,
         "tests": cfg.test_cmd, "lint": cfg.lint_cmd,
@@ -97,7 +119,7 @@ def _context(cfg: AppConfig, extra: str = "") -> str:
     return (
         f"Appli servie sur {cfg.url}. Pages à examiner : {pages}.\n"
         + ("Commandes du projet :\n" + "\n".join(lines) + "\n" if lines else "")
-        + f"Fichiers protégés (ne pas modifier) : {', '.join(cfg.protected_paths)}.\n"
+        + f"Fichiers protégés (ne pas modifier) : {', '.join(cfg.protected_paths)}.\n" + flows
         + (f"\n{extra}\n" if extra else "")
     )
 
@@ -113,10 +135,12 @@ def audit_prompt(cfg: AppConfig, focus: str, extra: str = "") -> str:
     )
 
 
-def improve_prompt(cfg: AppConfig, focus: str, extra: str = "", selected: list[dict] | None = None) -> str:
+def improve_prompt(cfg: AppConfig, focus: str, extra: str = "", selected: list[dict] | None = None,
+                   target_goal: str = "") -> str:
     target = {
         "perf": "la performance (Core Web Vitals, poids, temps de chargement)",
         "ui": "l'interface et l'accessibilité",
+        "seo": "le SEO technique (balises, structure, données structurées) sans dégrader le reste",
         "both": "la performance puis l'interface",
     }[focus]
     return (
@@ -125,6 +149,9 @@ def improve_prompt(cfg: AppConfig, focus: str, extra: str = "", selected: list[d
         f"Applique au plus {cfg.max_changes} améliorations, les plus rentables d'abord. "
         "Chaque amélioration doit être justifiée par une mesure ou une capture avant/après. "
         "Termine avec run_checks au vert."
+        + (f"\n\nObjectif chiffré à atteindre : {target_goal}. Continue d'améliorer tant qu'il "
+           "n'est pas atteint et qu'il reste des pistes sûres ; ignore la limite du nombre de "
+           "changements. S'il est hors de portée, dis pourquoi dans `follow_ups`." if target_goal else "")
         + (
             "\n\nMode plan validé : un humain a relu l'audit et choisi UNIQUEMENT ces points. "
             "Traite-les tous, et rien d'autre :\n"

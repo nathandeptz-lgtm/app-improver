@@ -16,7 +16,8 @@ from .config import AppConfig
 from .measure import bundle_stats, lighthouse
 
 SERVER_NAME = "improver"
-READ_ONLY_BASENAMES = ("measure_performance", "screenshot", "check_accessibility", "bundle_report", "run_checks")
+READ_ONLY_BASENAMES = ("measure_performance", "screenshot", "check_accessibility", "bundle_report",
+                       "design_profile", "run_checks")
 TOOL_BASENAMES = READ_ONLY_BASENAMES + ("restart_app", "commit_change", "undo_last_change")
 TOOL_NAMES = [f"mcp__{SERVER_NAME}__{n}" for n in TOOL_BASENAMES]
 READ_ONLY_TOOL_NAMES = [f"mcp__{SERVER_NAME}__{n}" for n in READ_ONLY_BASENAMES]
@@ -52,6 +53,32 @@ def pixel_diff(a: Path, b: Path) -> float | None:
     diff = ImageChops.difference(ia, ib).convert("L").point(lambda v: 255 if v > 16 else 0)
     hist = diff.histogram()
     return hist[255] / (ia.width * ia.height)
+
+
+DESIGN_JS = """
+() => {
+  const tally = {}; const add = (k, v) => { if (!v || v === 'none' || v === '0px' || v === 'normal'
+    || v === 'rgba(0, 0, 0, 0)') return; (tally[k] ??= {}); tally[k][v] = (tally[k][v] || 0) + 1; };
+  const els = [...document.querySelectorAll('body *')].filter(e => e.offsetParent !== null).slice(0, 3000);
+  for (const e of els) {
+    const s = getComputedStyle(e);
+    add('couleurs_texte', s.color); add('couleurs_fond', s.backgroundColor);
+    add('polices', s.fontFamily.split(',')[0].replace(/["']/g, '').trim());
+    add('tailles_texte', s.fontSize); add('graisses', s.fontWeight);
+    for (const k of ['marginTop','marginBottom','paddingTop','paddingLeft','gap']) add('espacements', s[k]);
+    add('rayons', s.borderRadius); add('ombres', s.boxShadow);
+  }
+  const top = o => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).slice(0, 12)
+    .map(([v, n]) => `${v} (x${n})`);
+  const vars = {};
+  for (const sheet of [...document.styleSheets]) { try { for (const r of sheet.cssRules) {
+    if (r.selectorText === ':root' && r.style) for (const n of r.style) if (n.startsWith('--'))
+      vars[n] = r.style.getPropertyValue(n).trim(); } } catch (e) {} }
+  const out = Object.fromEntries(Object.entries(tally).map(([k, v]) => [k, top(v)]));
+  out.variables_css = Object.fromEntries(Object.entries(vars).slice(0, 60));
+  return out;
+}
+"""
 
 
 async def _launch(p):
@@ -198,6 +225,25 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         return _text(json.dumps({"violations": out, "passes": len(res["passes"])}, ensure_ascii=False, indent=1))
 
     @tool(
+        "design_profile",
+        "Extrait le système de design réellement utilisé par la page (couleurs, polices, tailles de "
+        "texte, espacements, rayons, ombres, avec leur fréquence) pour que tes changements restent "
+        "dans le style du produit. Appelle-le avant tout changement d'interface.",
+        {"type": "object", "properties": {"page": {"type": "string"}}, "required": ["page"]},
+    )
+    async def design_profile(args):
+        if not runner.is_up():
+            return _err(f"L'appli ne répond pas sur {cfg.url}. Appelle restart_app d'abord.")
+        from playwright.async_api import async_playwright
+        async with async_playwright() as p:
+            browser = await _launch(p)
+            pg = await browser.new_page(viewport={"width": 1280, "height": 900})
+            await pg.goto(page_url(args["page"]), wait_until="networkidle", timeout=60_000)
+            prof = await pg.evaluate(DESIGN_JS)
+            await browser.close()
+        return _text(json.dumps(prof, ensure_ascii=False, indent=1))
+
+    @tool(
         "bundle_report",
         "Poids gzip du JS et du CSS du build et les plus gros fichiers. Lance d'abord restart_app "
         "(qui reconstruit) pour un chiffre à jour.",
@@ -283,7 +329,7 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         state.setdefault("reverted", []).append(last)
         return _text(f"Commit {last['sha']} ({last['message']}) annulé.")
 
-    return [measure_performance, screenshot, check_accessibility, bundle_report, run_checks,
+    return [measure_performance, screenshot, check_accessibility, bundle_report, design_profile, run_checks,
             restart_app, commit_change, undo_last_change]
 
 

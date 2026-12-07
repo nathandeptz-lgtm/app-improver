@@ -19,10 +19,12 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="mode", required=True)
 
     a = sub.add_parser("audit", help="Audite sans rien modifier et écrit un rapport")
-    a.add_argument("--focus", choices=["perf", "ui", "both"], default="both")
+    a.add_argument("--focus", choices=["perf", "ui", "seo", "both"], default="both")
 
     i = sub.add_parser("improve", help="Applique des améliorations vérifiées et ouvre une PR")
-    i.add_argument("--focus", choices=["perf", "ui", "both"], default="both")
+    i.add_argument("--focus", choices=["perf", "ui", "seo", "both"], default="both")
+    i.add_argument("--target", default="", help="Objectif chiffré, ex. \"LCP<2500, performance>=90\" : "
+                   "l'agent enchaîne les passes (max_rounds) jusqu'à l'atteindre")
     i.add_argument("--no-pr", action="store_true", help="Commite en local sans pousser ni ouvrir de PR")
     i.add_argument("--only", help="Plan validé : numéros des constats du dernier audit à traiter, ex. 1,3,4")
 
@@ -56,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
             pr_number=getattr(args, "pr", None),
             issue_number=getattr(args, "issue", None),
             images=getattr(args, "image", None),
+            target=getattr(args, "target", ""),
             selected=[int(x) for x in args.only.split(",")] if getattr(args, "only", None) else None,
             open_pr=not getattr(args, "no_pr", False),
             verbose=not args.quiet,

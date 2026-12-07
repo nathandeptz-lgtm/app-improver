@@ -28,7 +28,29 @@ from .app_runner import AppRunner, run
 from .config import AppConfig
 from .discover import discover_pages
 from .guardrails import make_guard, make_lint_on_edit, make_session_log
-from .measure import bundle_gate, bundle_stats, crux, describe_field, gate, lighthouse
+from .measure import (bundle_gate, bundle_stats, crux, describe_field, gate, lighthouse, parse_target,
+                      target_status)
+
+PLAYBOOKS = Path(__file__).parent / "playbooks"
+
+
+def detect_stack(repo: Path) -> str:
+    """Repère le framework pour orienter l'agent vers les bonnes recettes du guide performance."""
+    pkg = repo / "package.json"
+    if not pkg.exists():
+        return ""
+    try:
+        deps = json.loads(pkg.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return ""
+    names = {**deps.get("dependencies", {}), **deps.get("devDependencies", {})}
+    found = [label for key, label in [
+        ("next", "Next.js"), ("nuxt", "Nuxt"), ("@angular/core", "Angular"), ("astro", "Astro"),
+        ("@sveltejs/kit", "SvelteKit"), ("@remix-run/react", "Remix"), ("vue", "Vue"), ("react", "React"),
+        ("vite", "Vite"), ("tailwindcss", "Tailwind CSS"), ("@mui/material", "MUI"),
+        ("@chakra-ui/react", "Chakra UI"), ("styled-components", "styled-components"),
+    ] if key in names]
+    return f"Pile technique détectée : {', '.join(found)}." if found else ""
 from .tools import READ_ONLY_TOOL_NAMES, TOOL_NAMES, build_tools, run_all_checks
 
 READ_TOOLS = ["Read", "Glob", "Grep", "Bash", "TodoWrite", "Task", "WebSearch", "WebFetch"]
@@ -50,6 +72,9 @@ class RunResult:
     bundle_before: dict | None = None
     bundle_after: dict | None = None
     spec: str = ""
+    start_sha: str = ""
+    target_missing: list[str] | None = None
+    rounds: int = 1
     field_data: dict | None = None
     cost_usd: float | None = None
     pr_url: str | None = None
@@ -98,6 +123,29 @@ def resolve_pages(cfg: AppConfig, runner: AppRunner) -> None:
     if cfg.pages == ["auto"]:
         cfg.pages = discover_pages(cfg.url, cfg.max_pages) if runner.is_up() else ["/"]
         print(f"[app-improver] Pages découvertes : {', '.join(cfg.pages)}")
+
+
+async def _agent_round(prompt: str, options: ClaudeAgentOptions, verbose: bool) -> tuple[dict, float | None]:
+    report: dict = {}
+    cost = None
+    async for msg in query(prompt=prompt, options=options):
+        if isinstance(msg, AssistantMessage) and verbose:
+            for block in msg.content:
+                if isinstance(block, TextBlock) and block.text.strip():
+                    print(f"[agent] {block.text.strip()[:400]}")
+                elif isinstance(block, ToolUseBlock):
+                    print(f"[outil] {block.name} {json.dumps(block.input, ensure_ascii=False)[:160]}")
+        elif isinstance(msg, ResultMessage):
+            cost = msg.total_cost_usd
+            if msg.is_error and not msg.structured_output:
+                print(f"[app-improver] L'agent s'est arrêté : {msg.subtype} {msg.errors or ''}")
+            report = dict(msg.structured_output or {})
+            if not report and msg.result:
+                try:
+                    report = json.loads(msg.result)
+                except json.JSONDecodeError:
+                    report = {"summary": msg.result}
+    return report, cost
 
 
 async def measure_pages(cfg: AppConfig, runner: AppRunner, out_dir: Path) -> dict:
@@ -184,6 +232,14 @@ def render_pr_body(r: RunResult, mode: str) -> str:
         lines.append("## À suivre\n")
         lines += [f"- {x}" for x in rep["follow_ups"]]
         lines.append("")
+    if r.target_missing is not None:
+        lines.append("## Objectif chiffré\n")
+        lines.append(("Atteint ✅" if not r.target_missing else "Pas encore atteint :\n" +
+                      "\n".join(f"- {x}" for x in r.target_missing)) + f"\n\n_{r.rounds} passe(s) de l'agent._\n")
+    if r.start_sha and r.final:
+        lines.append("## Rejouer la vérification\n\nLes chiffres ci-dessus se vérifient sans IA ni coût, "
+                     "depuis cette branche :\n\n```bash\n"
+                     f"app-improver guard --base {r.start_sha[:12]}\n```\n")
     cost = f"{r.cost_usd:.2f} $" if r.cost_usd is not None else "inconnu"
     lines.append(f"---\n_Généré par App Improver (mode `{mode}`, coût ≈ {cost}). Relis chaque changement "
                  "avant de fusionner. Commente la PR avec `/app-improver` pour que l'agent applique "
@@ -195,10 +251,12 @@ async def run_agent(
     repo: Path, mode: str, focus: str = "both", description: str = "",
     pr_number: int | None = None, open_pr: bool = True, verbose: bool = True,
     issue_number: int | None = None, images: list[str] | None = None, selected: list[int] | None = None,
+    target: str = "",
 ) -> RunResult:
     repo = repo.resolve()
     cfg = AppConfig.load(repo)
     read_only = mode == "audit"
+    goal = parse_target(target) if target else []
     out_dir = repo / ".app-improver"
     out_dir.mkdir(exist_ok=True)
 
@@ -259,11 +317,15 @@ async def run_agent(
         bundle_before = bundle_stats(repo / cfg.dist_dir) if cfg.dist_dir else None
         rules_path = repo / cfg.rules_file
         rules = rules_path.read_text(encoding="utf-8")[:8000] if rules_path.exists() else ""
+        memory_path = repo / cfg.memory_file
+        lessons_before = memory_path.read_text(encoding="utf-8")[-6000:] if memory_path.exists() else ""
         field_data = crux(cfg.production_url)
         memory = github.past_decisions(repo) if mode != "review" else ""
 
         extra = "\n\n".join(x for x in [
             f"État de l'appli au démarrage : {start_msg}",
+            detect_stack(repo),
+            f"Leçons des passes précédentes sur ce projet :\n{lessons_before}" if lessons_before else "",
             "Mesures de référence (mobile, médiane) :\n" + json.dumps(
                 {p: {"scores": m["scores"], "metrics": m["metrics"], "bruit": m["variance"]["spread"],
                      "top_opportunities": [o["title"] for o in m["top_opportunities"][:5]]}
@@ -276,7 +338,7 @@ async def run_agent(
 
         prompt = {
             "audit": lambda: prompts.audit_prompt(cfg, focus, extra),
-            "improve": lambda: prompts.improve_prompt(cfg, focus, extra, chosen),
+            "improve": lambda: prompts.improve_prompt(cfg, focus, extra, chosen, target),
             "build": lambda: prompts.build_prompt(cfg, description, extra,
                                                   [str(Path(i).resolve()) for i in images or []]),
             "review": lambda: prompts.review_prompt(cfg, pr_number or 0, feedback, extra),
@@ -296,9 +358,10 @@ async def run_agent(
             model=cfg.model,
             effort=cfg.effort,
             thinking={"type": "adaptive"},
-            system_prompt=prompts.SYSTEM + (
+            system_prompt=prompts.system(str(PLAYBOOKS)) + (
                 f"\n\nConsignes propres à ce projet ({cfg.rules_file}), à respecter :\n{rules}" if rules else ""),
             cwd=str(repo),
+            add_dirs=[str(PLAYBOOKS)],
             mcp_servers=mcp_servers,
             allowed_tools=READ_TOOLS + own_tools + devtools_allowed + ([] if read_only else WRITE_TOOLS),
             disallowed_tools=(WRITE_TOOLS + [n for n in TOOL_NAMES if n not in own_tools]) if read_only else [],
@@ -320,39 +383,47 @@ async def run_agent(
         )
 
         report: dict = {}
-        cost = None
-        async for msg in query(prompt=prompt, options=options):
-            if isinstance(msg, AssistantMessage) and verbose:
-                for block in msg.content:
-                    if isinstance(block, TextBlock) and block.text.strip():
-                        print(f"[agent] {block.text.strip()[:400]}")
-                    elif isinstance(block, ToolUseBlock):
-                        print(f"[outil] {block.name} {json.dumps(block.input, ensure_ascii=False)[:160]}")
-            elif isinstance(msg, ResultMessage):
-                cost = msg.total_cost_usd
-                if msg.is_error and not msg.structured_output:
-                    print(f"[app-improver] L'agent s'est arrêté : {msg.subtype} {msg.errors or ''}")
-                report = msg.structured_output or {}
-                if not report and msg.result:
-                    try:
-                        report = json.loads(msg.result)
-                    except json.JSONDecodeError:
-                        report = {"summary": msg.result}
-        report.setdefault("title", f"App Improver : {mode}")
-        report.setdefault("summary", "")
+        cost = 0.0
+        rounds = 0
+        final, regressions, checks, bundle_after, missing = {}, [], state.get("checks", {}), None, []
+        changed = False
+        while True:
+            rounds += 1
+            round_report, round_cost = await _agent_round(prompt, options, verbose)
+            cost += round_cost or 0.0
+            # On garde les constats et leçons de toutes les passes.
+            for k in ("findings", "changes", "follow_ups", "lessons"):
+                round_report[k] = report.get(k, []) + round_report.get(k, [])
+            report = {**report, **round_report}
 
-        # 2. Ce que l'agent a laissé sans l'enregistrer est écarté : seul ce qu'il a validé compte.
-        if not read_only and git(repo, "status", "--porcelain"):
-            print("[app-improver] Modifications non enregistrées par l'agent : écartées.")
-            git(repo, "reset", "--hard", "HEAD")
-            git(repo, "clean", "-fd", "-e", ".app-improver", check=False)
+            # 2. Ce que l'agent a laissé sans l'enregistrer est écarté : seul ce qu'il a validé compte.
+            if not read_only and git(repo, "status", "--porcelain"):
+                print("[app-improver] Modifications non enregistrées par l'agent : écartées.")
+                git(repo, "reset", "--hard", "HEAD")
+                git(repo, "clean", "-fd", "-e", ".app-improver", check=False)
 
-        # 3. Contre-mesure et vérifications indépendantes.
-        final, regressions, checks, bundle_after = {}, [], state.get("checks", {}), None
-        changed = not read_only and git(repo, "rev-parse", "HEAD") != start_sha
-        if changed:
+            # 3. Contre-mesure indépendante.
+            head_before_round = state.get("_last_head", start_sha)
+            head = git(repo, "rev-parse", "HEAD")
+            changed = not read_only and head != start_sha
+            if not changed:
+                break
             runner.restart()
             final = await measure_pages(cfg, runner, out_dir / "lighthouse")
+            missing = target_status(goal, final) if goal else []
+            progressed = head != head_before_round
+            state["_last_head"] = head
+            if not goal or not missing or not progressed or rounds >= cfg.max_rounds:
+                break
+            print(f"[app-improver] Objectif pas encore atteint ({len(missing)} écart(s)) : nouvelle passe.")
+            prompt = prompts.improve_prompt(cfg, focus, extra, None, target) + (
+                f"\n\nPasse {rounds + 1}. Ce qui est déjà commité reste. Mesures actuelles :\n"
+                + json.dumps({p: {"scores": m["scores"], "metrics": m["metrics"]} for p, m in final.items()},
+                             ensure_ascii=False) + "\nÉcarts restants :\n" + "\n".join(missing))
+
+        report.setdefault("title", f"App Improver : {mode}")
+        report.setdefault("summary", "")
+        if changed:
             for page, b in baseline.items():
                 if page in final:
                     regressions += [f"`{page}` : {p}" for p in gate(b, final[page], cfg.budgets, cfg.max_score_drop)]
@@ -360,6 +431,17 @@ async def run_agent(
             if cfg.dist_dir:
                 bundle_after = bundle_stats(repo / cfg.dist_dir)
                 regressions += bundle_gate(bundle_before, bundle_after, cfg.budgets)
+            # 4. Mémoire : les leçons rejoignent le dépôt via la PR, donc relues par un humain.
+            if report.get("lessons"):
+                memory_path.parent.mkdir(parents=True, exist_ok=True)
+                with memory_path.open("a", encoding="utf-8") as f:
+                    if not lessons_before:
+                        f.write("# Mémoire d'App Improver\n\nLeçons apprises sur ce projet, relues dans chaque PR. "
+                                "Supprime celles qui sont fausses.\n")
+                    f.write(f"\n## {dt.date.today().isoformat()} ({mode})\n")
+                    f.writelines(f"- {x}\n" for x in report["lessons"])
+                git(repo, "add", str(memory_path))
+                git(repo, "commit", "-m", "Mémoire d'App Improver : leçons de cette passe")
     finally:
         runner.stop()
 
@@ -368,6 +450,7 @@ async def run_agent(
         commits=state.get("commits", []), reverted=state.get("reverted", []),
         visual=state.get("visual", {}), axe=state.get("axe", {}), field_data=field_data, cost_usd=cost,
         bundle_before=bundle_before, bundle_after=bundle_after,
+        start_sha=start_sha, target_missing=missing if goal else None, rounds=rounds,
         spec=(out_dir / "spec.md").read_text(encoding="utf-8")[:6000] if (mode == "build" and (out_dir / "spec.md").exists()) else "",
     )
     body_file = out_dir / f"report-{mode}.md"

@@ -1,5 +1,38 @@
 # Comparatif : ce que font les autres agents, ce qu'App Improver en a gardé
 
+## v0.4 : l'étude à grande échelle (1 000 agents)
+
+J'ai collecté **2 573 dépôts GitHub** sur 22 sujets (agents de code, générateurs d'applis, revue de
+code, performance web, accessibilité, automatisation de navigateur, serveurs MCP…). Après avoir
+retiré les listes, cours et dépôts archivés, il en reste **2 318**. Les **1 000 plus suivis** sont
+classés dans `catalogue-agents.xlsx` (catégorie, 22 fonctions repérées, lien, activité).
+
+**Ce qui revient le plus (sur 1 000)** : règles et compétences réutilisables (33 %), plusieurs
+modèles d'IA (31 %), interface web ou IDE (31 %), MCP (29 %), multi-agents (19 %), exécution
+planifiée ou en arrière-plan (16 %), mémoire (14 %), tests et vérification (12 %).
+Rares : accessibilité (2 %), déploiement (3 %), coût et budget (3,5 %), performance web (5 %).
+**App Improver est donc sur un créneau peu couvert** : très peu d'agents mesurent et défendent la
+performance et l'accessibilité.
+
+**Ce que l'étude a apporté à la v0.4 :**
+
+| Tendance repérée | Exemples parmi les plus suivis | Intégré comme |
+|---|---|---|
+| « Compétences » de design qui donnent du goût aux agents et évitent les pages « génériques d'IA » | ui-ux-pro-max-skill, taste-skill, emilkowalski/skills, open-design | Guide `interface.md` (grille de lecture, signes d'UI générique) + outil `design_profile` qui extrait les couleurs, polices, tailles et espacements réellement utilisés, pour rester dans le style du produit |
+| Compétences de qualité web basées sur Lighthouse et les Core Web Vitals | addyosmani/web-quality-skills, addyosmani/agent-skills, claude-seo | 4 guides experts lus à la demande : performance (LCP en 4 phases, INP, CLS, recettes par framework), interface, accessibilité, SEO ; et un focus `--focus seo` |
+| Boucles d'optimisation vers une cible mesurable | codex-autoresearch | `improve --target "LCP<2500, performance>=90"` : l'agent enchaîne les passes (3 max) tant que l'objectif n'est pas atteint et qu'il progresse |
+| PR qui portent leurs propres preuves, revérifiables | gstack, loki-mode | Section « Rejouer la vérification » : une commande `guard` sans IA reproduit les chiffres |
+| Mémoire persistante entre les sessions | claude-mem, beads, mem0, letta | Leçons apprises écrites dans `.github/app-improver-memory.md`, **ajoutées via la PR** pour qu'un humain les valide |
+| Testeurs IA qui parcourent l'appli | mobile-agent-testers, gstack (QA) | `flows` dans la config : parcours en langage courant que l'agent doit revérifier dans le navigateur après un changement d'interface |
+| Détection de la pile technique | presque tous les agents de code | Framework détecté dans `package.json` pour orienter vers les bonnes recettes |
+
+**Écartés après l'étude** : graphes de connaissance du code (graphify, Understand-Anything,
+code-review-graph), trop lourds pour des changements ciblés ; bascule entre abonnements d'IA
+(cc-switch, magpie) ; agents pour applis mobiles natives (flashlight, agent-device), hors du web
+pour l'instant ; interfaces de bureau pour piloter des flottes d'agents (paperclip, orca).
+
+## v0.3 : l'étude détaillée de 15 outils
+
 J'ai passé en revue 15 outils : des agents de code (Aider, SWE-agent, OpenHands, Cline, Claude Code,
 Copilot coding agent, Devin), des générateurs d'applis (bolt.new / bolt.diy, Lovable, v0,
 GPT-Engineer, Devika) et des outils de performance (Lighthouse CI, Unlighthouse, size-limit).

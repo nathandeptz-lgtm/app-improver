@@ -7,6 +7,7 @@ seule mesure « améliorent » souvent du bruit. Et le labo ne dit pas tout : le
 from __future__ import annotations
 
 import asyncio
+import re
 import json
 import os
 import statistics
@@ -227,3 +228,29 @@ def bundle_gate(before: dict | None, after: dict | None, budgets: dict, toleranc
     if "js_kb" in budgets and after["js_kb"] > budgets["js_kb"] >= before["js_kb"]:
         problems.append(f"budget js_kb dépassé : {after['js_kb']} Ko (limite {budgets['js_kb']})")
     return problems
+
+
+# --- Objectif chiffré (idée des boucles d'optimisation vers une cible mesurable) -------------------
+
+def parse_target(spec: str) -> list[tuple[str, str, float]]:
+    """'LCP<2500, performance>=90' -> [('LCP','<',2500.0), ('performance','>=',90.0)]"""
+    out = []
+    for part in filter(None, (p.strip() for p in spec.split(","))):
+        m = re.match(r"^([A-Za-z-]+)\s*(<=|>=|<|>)\s*([\d.]+)$", part)
+        if not m:
+            raise ValueError(f"Objectif illisible : {part!r} (ex. 'LCP<2500, performance>=90')")
+        out.append((m.group(1), m.group(2), float(m.group(3))))
+    return out
+
+
+def target_status(target: list[tuple[str, str, float]], pages: dict) -> list[str]:
+    """Liste de ce qui n'atteint pas encore l'objectif, toutes pages confondues (vide = atteint)."""
+    import operator
+    ops = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge}
+    missing = []
+    for page, m in pages.items():
+        for name, op, val in target:
+            v = m.get("scores", {}).get(name, m.get("numeric", {}).get(name.upper()))
+            if v is not None and not ops[op](v, val):
+                missing.append(f"`{page}` : {name} = {round(v, 3)} (objectif {op} {val:g})")
+    return missing

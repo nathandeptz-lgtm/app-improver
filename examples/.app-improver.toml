@@ -10,6 +10,10 @@ pages          = ["auto"]  # ou une liste : ["/", "/produits", "/panier"]
 max_pages      = 8
 dist_dir       = "dist"    # pour suivre le poids du JS et du CSS
 lint_file_cmd  = "npx eslint {file}"  # lint après chaque modification de l'agent
+flows = [                  # parcours que l'agent revérifie dans le navigateur après un changement d'UI
+  "Depuis l'accueil, ouvrir un produit et l'ajouter au panier",
+  "Se connecter avec le compte de test puis ouvrir Mon compte",
+]
 production_url = "https://www.mon-site.fr/"   # pour les données terrain CrUX (optionnel)
 
 [measure]
@@ -37,4 +41,6 @@ base_branch     = "main"
 draft_pr        = false
 max_open_prs    = 2      # pas de nouvelle PR si 2 attendent déjà une relecture
 rules_file      = "APP_IMPROVER.md"
+memory_file     = ".github/app-improver-memory.md"  # leçons apprises, ajoutées via les PR
+max_rounds      = 3      # passes max avec --target
 protected_paths = [".env", ".env.*", "*.pem", ".github/workflows/*", "package-lock.json"]
