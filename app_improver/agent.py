@@ -26,8 +26,9 @@ from claude_agent_sdk import (
 from . import github, prompts
 from .app_runner import AppRunner, run
 from .config import AppConfig
-from .guardrails import make_guard
-from .measure import crux, describe_field, gate, lighthouse
+from .discover import discover_pages
+from .guardrails import make_guard, make_lint_on_edit, make_session_log
+from .measure import bundle_gate, bundle_stats, crux, describe_field, gate, lighthouse
 from .tools import READ_ONLY_TOOL_NAMES, TOOL_NAMES, build_tools, run_all_checks
 
 READ_TOOLS = ["Read", "Glob", "Grep", "Bash", "TodoWrite", "Task", "WebSearch", "WebFetch"]
@@ -45,6 +46,10 @@ class RunResult:
     commits: list[dict] = field(default_factory=list)
     reverted: list[dict] = field(default_factory=list)
     visual: dict = field(default_factory=dict)
+    axe: dict = field(default_factory=dict)
+    bundle_before: dict | None = None
+    bundle_after: dict | None = None
+    spec: str = ""
     field_data: dict | None = None
     cost_usd: float | None = None
     pr_url: str | None = None
@@ -88,6 +93,13 @@ def subagents(extra_tools: list[str]) -> dict[str, AgentDefinition]:
     }
 
 
+def resolve_pages(cfg: AppConfig, runner: AppRunner) -> None:
+    """pages = ["auto"] : on découvre les pages (sitemap + liens), une par type de page."""
+    if cfg.pages == ["auto"]:
+        cfg.pages = discover_pages(cfg.url, cfg.max_pages) if runner.is_up() else ["/"]
+        print(f"[app-improver] Pages découvertes : {', '.join(cfg.pages)}")
+
+
 async def measure_pages(cfg: AppConfig, runner: AppRunner, out_dir: Path) -> dict:
     """Mesure indépendante de l'agent, page par page, en mobile."""
     if not runner.is_up():
@@ -105,6 +117,8 @@ async def measure_pages(cfg: AppConfig, runner: AppRunner, out_dir: Path) -> dic
 def render_pr_body(r: RunResult, mode: str) -> str:
     rep = r.report
     lines = [f"## Résumé\n\n{rep.get('summary', '')}\n"]
+    if r.spec:
+        lines.append(f"<details><summary>Spécification écrite avant de coder</summary>\n\n{r.spec}\n\n</details>\n")
     if r.regressions:
         lines.append("## ⚠️ Régressions détectées par la contre-mesure\n")
         lines += [f"- {x}" for x in r.regressions]
@@ -126,6 +140,13 @@ def render_pr_body(r: RunResult, mode: str) -> str:
             )
         spread = max((v.get("variance", {}).get("spread", 0) for v in r.baseline.values()), default=0)
         lines.append(f"\n_Bruit observé entre passes : ±{spread} points de score._\n")
+    if r.bundle_before:
+        a = r.bundle_after or {}
+        lines.append(f"**Poids du build (gzip)** : JS {r.bundle_before['js_kb']} → {a.get('js_kb', '–')} Ko, "
+                     f"CSS {r.bundle_before['css_kb']} → {a.get('css_kb', '–')} Ko\n")
+    if r.axe:
+        lines.append("**Accessibilité (axe-core)**, règles en échec à la dernière vérification : "
+                     + ", ".join(f"`{p}` {n}" for p, n in r.axe.items()) + "\n")
     if r.field_data:
         lines.append("## Données terrain (CrUX, p75 28 jours)\n")
         lines.append(", ".join(f"{k} = {v}" for k, v in r.field_data.items() if k != "scope"))
@@ -149,12 +170,13 @@ def render_pr_body(r: RunResult, mode: str) -> str:
         lines += [f"- {k} : {v:.1%} des pixels modifiés" for k, v in r.visual.items()]
         lines.append("\n_Captures avant/après dans l'artefact `app-improver-report` du workflow._\n")
     if rep.get("findings"):
-        lines.append("<details><summary>Constats de l'audit</summary>\n")
-        lines.append("| Gravité | Domaine | Problème | Preuve | Correctif |\n|---|---|---|---|---|")
-        for f in rep["findings"]:
+        lines.append("<details open><summary>Constats de l'audit</summary>\n" if mode == "audit"
+                     else "<details><summary>Constats de l'audit</summary>\n")
+        lines.append("| # | Gravité | Domaine | Problème | Preuve | Correctif |\n|---|---|---|---|---|---|")
+        for n, f in enumerate(rep["findings"], 1):
             cells = [str(f.get(k, "")).replace("|", "\\|").replace("\n", " ")
                      for k in ("severity", "area", "problem", "evidence", "fix")]
-            lines.append("| " + " | ".join(cells) + " |")
+            lines.append(f"| {n} | " + " | ".join(cells) + " |")
         lines.append("\n</details>\n")
     if r.checks:
         lines.append("## Vérifications\n\n" + ", ".join(f"{k} {'✅' if v else '❌'}" for k, v in r.checks.items()) + "\n")
@@ -172,6 +194,7 @@ def render_pr_body(r: RunResult, mode: str) -> str:
 async def run_agent(
     repo: Path, mode: str, focus: str = "both", description: str = "",
     pr_number: int | None = None, open_pr: bool = True, verbose: bool = True,
+    issue_number: int | None = None, images: list[str] | None = None, selected: list[int] | None = None,
 ) -> RunResult:
     repo = repo.resolve()
     cfg = AppConfig.load(repo)
@@ -186,8 +209,27 @@ async def run_agent(
         with exclude.open("a") as f:
             f.write("\n.app-improver/\n")
 
+    (out_dir / f"session-{mode}.jsonl").unlink(missing_ok=True)
+    if mode == "build":
+        (out_dir / "spec.md").unlink(missing_ok=True)
     branch = None
     feedback = ""
+    if mode in ("improve", "build") and open_pr and cfg.max_open_prs:
+        n = github.open_improver_prs(repo)
+        if n is not None and n >= cfg.max_open_prs:
+            raise RuntimeError(f"{n} PR d'App Improver attendent déjà une relecture (max_open_prs = "
+                               f"{cfg.max_open_prs}). Relis-les d'abord.")
+    if issue_number:
+        description = github.issue_request(repo, issue_number) + ("\n\n" + description if description else "")
+    chosen: list[dict] | None = None
+    if selected:
+        plan_file = out_dir / "report-audit.json"
+        if not plan_file.exists():
+            raise RuntimeError("Pas d'audit à reprendre : lance d'abord `app-improver audit`.")
+        findings = json.loads(plan_file.read_text(encoding="utf-8")).get("findings", [])
+        chosen = [findings[i - 1] for i in selected if 0 < i <= len(findings)]
+        if not chosen:
+            raise RuntimeError(f"Aucun des numéros {selected} ne correspond à un constat de l'audit.")
     if not read_only:
         if git(repo, "status", "--porcelain"):
             raise RuntimeError("Le dépôt a des modifications non commitées. Commite ou stash d'abord.")
@@ -212,7 +254,11 @@ async def run_agent(
 
     try:
         # 1. Référence mesurée par le code, pas par l'agent.
+        resolve_pages(cfg, runner)
         baseline = await measure_pages(cfg, runner, out_dir / "lighthouse")
+        bundle_before = bundle_stats(repo / cfg.dist_dir) if cfg.dist_dir else None
+        rules_path = repo / cfg.rules_file
+        rules = rules_path.read_text(encoding="utf-8")[:8000] if rules_path.exists() else ""
         field_data = crux(cfg.production_url)
         memory = github.past_decisions(repo) if mode != "review" else ""
 
@@ -224,13 +270,15 @@ async def run_agent(
                  for p, m in baseline.items()},
                 ensure_ascii=False, indent=1) if baseline else "",
             describe_field(field_data),
+            f"Poids du build au départ (gzip) : {json.dumps(bundle_before, ensure_ascii=False)}" if bundle_before else "",
             memory,
         ] if x)
 
         prompt = {
             "audit": lambda: prompts.audit_prompt(cfg, focus, extra),
-            "improve": lambda: prompts.improve_prompt(cfg, focus, extra),
-            "build": lambda: prompts.build_prompt(cfg, description, extra),
+            "improve": lambda: prompts.improve_prompt(cfg, focus, extra, chosen),
+            "build": lambda: prompts.build_prompt(cfg, description, extra,
+                                                  [str(Path(i).resolve()) for i in images or []]),
             "review": lambda: prompts.review_prompt(cfg, pr_number or 0, feedback, extra),
         }[mode]()
 
@@ -248,14 +296,22 @@ async def run_agent(
             model=cfg.model,
             effort=cfg.effort,
             thinking={"type": "adaptive"},
-            system_prompt=prompts.SYSTEM,
+            system_prompt=prompts.SYSTEM + (
+                f"\n\nConsignes propres à ce projet ({cfg.rules_file}), à respecter :\n{rules}" if rules else ""),
             cwd=str(repo),
             mcp_servers=mcp_servers,
             allowed_tools=READ_TOOLS + own_tools + devtools_allowed + ([] if read_only else WRITE_TOOLS),
             disallowed_tools=(WRITE_TOOLS + [n for n in TOOL_NAMES if n not in own_tools]) if read_only else [],
             permission_mode="default" if read_only else "acceptEdits",
-            hooks={"PreToolUse": [HookMatcher(matcher="Edit|Write|MultiEdit|NotebookEdit|Bash",
-                                              hooks=[make_guard(repo, cfg, read_only)])]},
+            hooks={
+                "PreToolUse": [
+                    HookMatcher(matcher="Edit|Write|MultiEdit|NotebookEdit|Bash",
+                                hooks=[make_guard(repo, cfg, read_only)]),
+                    HookMatcher(matcher=None, hooks=[make_session_log(out_dir / f"session-{mode}.jsonl")]),
+                ],
+                "PostToolUse": [HookMatcher(matcher="Edit|Write|MultiEdit",
+                                            hooks=[make_lint_on_edit(repo, cfg)])],
+            },
             agents=subagents(devtools_allowed),
             max_turns=cfg.max_turns,
             max_budget_usd=cfg.max_budget_usd,
@@ -292,7 +348,7 @@ async def run_agent(
             git(repo, "clean", "-fd", "-e", ".app-improver", check=False)
 
         # 3. Contre-mesure et vérifications indépendantes.
-        final, regressions, checks = {}, [], state.get("checks", {})
+        final, regressions, checks, bundle_after = {}, [], state.get("checks", {}), None
         changed = not read_only and git(repo, "rev-parse", "HEAD") != start_sha
         if changed:
             runner.restart()
@@ -301,13 +357,18 @@ async def run_agent(
                 if page in final:
                     regressions += [f"`{page}` : {p}" for p in gate(b, final[page], cfg.budgets, cfg.max_score_drop)]
             checks = {k: v["ok"] for k, v in run_all_checks(repo, cfg).items()}
+            if cfg.dist_dir:
+                bundle_after = bundle_stats(repo / cfg.dist_dir)
+                regressions += bundle_gate(bundle_before, bundle_after, cfg.budgets)
     finally:
         runner.stop()
 
     result = RunResult(
         report=report, baseline=baseline, final=final, regressions=regressions, checks=checks,
         commits=state.get("commits", []), reverted=state.get("reverted", []),
-        visual=state.get("visual", {}), field_data=field_data, cost_usd=cost,
+        visual=state.get("visual", {}), axe=state.get("axe", {}), field_data=field_data, cost_usd=cost,
+        bundle_before=bundle_before, bundle_after=bundle_after,
+        spec=(out_dir / "spec.md").read_text(encoding="utf-8")[:6000] if (mode == "build" and (out_dir / "spec.md").exists()) else "",
     )
     body_file = out_dir / f"report-{mode}.md"
     body_file.write_text(render_pr_body(result, mode), encoding="utf-8")
@@ -336,4 +397,6 @@ async def run_agent(
     else:
         result.pr_url = github.open_pr(repo, cfg.base_branch, branch, report["title"], body_file,
                                        draft=cfg.draft_pr or blocked)
+        if issue_number and result.pr_url:
+            github.comment_issue(repo, issue_number, f"App Improver a ouvert une PR pour cette demande : {result.pr_url}")
     return result

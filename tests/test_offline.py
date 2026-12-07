@@ -10,7 +10,10 @@ from app_improver.measure import gate, summarize_lighthouse
 def test_gate_detects_regressions_and_budgets():
     b = {"scores": {"performance": 80}, "numeric": {"LCP": 2000}}
     a = {"scores": {"performance": 72}, "numeric": {"LCP": 3100}}
-    assert len(gate(b, a, {"lcp_ms": 2500}, 3)) == 2
+    problems = gate(b, a, {"lcp_ms": 2500}, 3)
+    assert any("performance" in p for p in problems)
+    assert any("LCP en hausse" in p for p in problems)
+    assert any("budget lcp_ms" in p for p in problems)
     assert gate(b, b, {"lcp_ms": 2500}, 3) == []
 
 
@@ -45,3 +48,25 @@ def test_summarize_lighthouse():
     s = summarize_lighthouse(lhr)
     assert s["scores"]["performance"] == 42 and s["numeric"]["LCP"] == 4000
     assert s["top_opportunities"][0]["savings_ms"] == 900 and not s["failing_audits"]
+
+
+def test_gate_metric_noise_ignored():
+    b = {"scores": {}, "numeric": {"LCP": 2000, "TBT": 50}}
+    a = {"scores": {}, "numeric": {"LCP": 2300, "TBT": 120}}  # +15 % et +70 ms : bruit
+    assert gate(b, a, {}, 3) == []
+
+
+def test_discover_template():
+    from app_improver.discover import _template
+    assert _template("/produits/12") == _template("/produits/987") == "/produits/:id"
+    assert _template("/produits/12.html") == "/produits/:id"
+    assert _template("/a-propos") == "/a-propos"
+
+
+def test_bundle_stats(tmp_path):
+    from app_improver.measure import bundle_gate, bundle_stats
+    (tmp_path / "a.js").write_text("x" * 50000)
+    s = bundle_stats(tmp_path)
+    assert s["js_kb"] > 0 and s["largest"][0]["file"] == "a.js"
+    bigger = dict(s, js_kb=s["js_kb"] + 5)
+    assert bundle_gate(s, bigger, {}) and not bundle_gate(s, s, {})

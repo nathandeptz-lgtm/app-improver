@@ -84,3 +84,28 @@ def open_pr(repo: Path, base: str, branch: str, title: str, body_file: Path, dra
 def comment_pr(repo: Path, number: int, body_file: Path) -> None:
     subprocess.run(["gh", "pr", "comment", str(number), "--body-file", str(body_file)],
                    cwd=repo, capture_output=True, text=True)
+
+
+def issue_request(repo: Path, number: int) -> str:
+    """Texte d'une issue (titre + description + commentaires), pour le mode build depuis une issue."""
+    issue = gh_api(repo, f"repos/{{owner}}/{{repo}}/issues/{number}")
+    if not isinstance(issue, dict):
+        raise RuntimeError(f"Issue #{number} introuvable (gh est-il authentifié ?)")
+    parts = [f"Issue #{number} : {issue.get('title', '')}", issue.get("body") or ""]
+    for c in gh_api(repo, f"repos/{{owner}}/{{repo}}/issues/{number}/comments?per_page=30") or []:
+        if c["user"].get("type") != "Bot":
+            parts.append(f"[{c['user']['login']}] {c['body']}")
+    return "\n\n".join(p for p in parts if p)
+
+
+def open_improver_prs(repo: Path) -> int | None:
+    pulls = gh_api(repo, "repos/{owner}/{repo}/pulls?state=open&per_page=100")
+    if not isinstance(pulls, list):
+        return None
+    return sum(1 for pr in pulls if pr.get("head", {}).get("ref", "").startswith(LABEL)
+               or LABEL in {lb.get("name") for lb in pr.get("labels", [])})
+
+
+def comment_issue(repo: Path, number: int, body: str) -> None:
+    subprocess.run(["gh", "api", f"repos/{{owner}}/{{repo}}/issues/{number}/comments", "-f", f"body={body}"],
+                   cwd=repo, capture_output=True, text=True)

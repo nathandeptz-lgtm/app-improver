@@ -12,10 +12,12 @@ Claude Opus 5.5.
 
 | Commande | Ce qui se passe |
 |---|---|
-| `app-improver audit` | Mesure et inspecte l'appli, écrit un rapport des problèmes classés par gravité. Ne modifie rien. |
+| `app-improver audit` | Mesure et inspecte l'appli, écrit un rapport des problèmes numérotés et classés par gravité. Ne modifie rien. |
 | `app-improver improve --focus perf\|ui\|both` | Corrige les problèmes les plus rentables, un commit par amélioration, et ouvre une PR. |
-| `app-improver build "Une page Paramètres avec mode sombre"` | Crée l'écran en réutilisant tes composants et ton style, ajoute les tests, le mesure, ouvre une PR. |
+| `app-improver improve --only 1,3` | Plan validé : ne traite que les constats 1 et 3 du dernier audit. |
+| `app-improver build "Une page Paramètres avec mode sombre"` | Écrit une spec, puis crée l'écran avec tes composants et ton style, ajoute les tests, le mesure, ouvre une PR. Options : `--image maquette.png`, `--issue 12`. |
 | `app-improver review --pr 42` | Lit les commentaires des relecteurs sur la PR et les applique. Aussi déclenché en commentant `/app-improver` sur la PR. |
+| `app-improver guard --pr 42` | Sans IA, donc gratuit : compare la branche à sa base (scores, LCP, TBT, CLS, poids du JS) et commente la PR. Tourne sur toutes les PR. |
 
 ## Ce qu'il fait mieux que les agents existants
 
@@ -36,6 +38,10 @@ défauts connus, et la réponse d'App Improver :
 | Il faut tout refaire à la main après la revue. | **Mode review** : commente la PR, l'agent applique tes remarques sur la même branche. |
 | Agents qui poussent, suppriment ou lisent des secrets. | **Garde-fous** : l'agent ne peut ni pousser, ni faire de `git` lui-même, ni toucher `.env`, les workflows CI, les fichiers protégés, ni lancer de script téléchargé. Ce qu'il n'a pas validé par un commit est jeté. |
 | Coût qui dérape. | Plafond `max_budget_usd` et `max_turns` par passe. |
+
+La version 0.3 ajoute 13 fonctions reprises des meilleurs agents existants (Aider, SWE-agent,
+Cline, OpenHands, bolt, Lighthouse CI, Unlighthouse…) : voir **[COMPARATIF.md](COMPARATIF.md)**, qui
+détaille aussi les 12 fonctions écartées et pourquoi.
 
 Trois sous-agents l'aident : `perf-auditor`, `ui-reviewer` (WCAG 2.2 AA) et `critic`, qui relit
 le diff final comme un relecteur exigeant.
@@ -59,8 +65,9 @@ app-improver audit                  # commence par là : aucun risque
 app-improver improve --focus perf --no-pr   # commits en local, rien n'est poussé
 ```
 
-Le rapport, les mesures Lighthouse brutes et les captures sont dans `.app-improver/` (jamais
-commité).
+Le rapport, les mesures Lighthouse brutes, les captures et le journal de session sont dans
+`.app-improver/` (jamais commité). Pour donner des consignes propres à ton projet (couleurs à ne
+pas toucher, librairies interdites…), écris-les dans `APP_IMPROVER.md` à la racine.
 
 ## Installation sur GitHub (passe automatique chaque semaine)
 
@@ -72,7 +79,8 @@ commité).
    Cloud gratuite pour les données terrain).
 5. Dans les réglages du dépôt, autorise GitHub Actions à créer des pull requests.
 
-Ensuite : une PR chaque lundi, un bouton « Run workflow » pour lancer `audit`, `improve`, `build` ou
+Ensuite : une PR chaque lundi, une garde gratuite sur chaque PR, une étiquette `app-improver` sur
+une issue pour la faire réaliser, un bouton « Run workflow » pour lancer `audit`, `improve`, `build` ou
 `review` à la demande, et `/app-improver` en commentaire sur une PR pour faire appliquer tes
 remarques (réservé aux membres du dépôt).
 
@@ -97,10 +105,12 @@ la facture : `effort = "medium"`, moins de pages, ou `lighthouse_runs = 1`.
 app_improver/
   cli.py         commandes audit / improve / build / review
   agent.py       orchestration : référence, agent, contre-mesure, PR
+  guard.py       mode garde sans IA : base contre branche
+  discover.py    découverte automatique des pages
   prompts.py     consignes de l'agent et format du rapport
-  tools.py       outils de l'agent : mesure, capture, redémarrage, vérifs, commit, annulation
+  tools.py       outils de l'agent : mesure, capture, axe, poids du build, vérifs, commit, annulation
   measure.py     Lighthouse en médiane, CrUX, contrôle anti-régression
-  guardrails.py  ce que l'agent n'a pas le droit de faire
+  guardrails.py  garde-fous, lint à chaque modif, journal de session
   github.py      mémoire des PR, commentaires de revue, ouverture de PR
   app_runner.py  build et démarrage de l'appli cible
 tests/           tests hors ligne (python -m pytest tests/)

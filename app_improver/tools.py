@@ -13,13 +13,15 @@ from claude_agent_sdk import create_sdk_mcp_server, tool
 
 from .app_runner import AppRunner, run
 from .config import AppConfig
-from .measure import lighthouse
+from .measure import bundle_stats, lighthouse
 
 SERVER_NAME = "improver"
-TOOL_BASENAMES = ("measure_performance", "screenshot", "restart_app", "run_checks",
-                  "commit_change", "undo_last_change")
+READ_ONLY_BASENAMES = ("measure_performance", "screenshot", "check_accessibility", "bundle_report", "run_checks")
+TOOL_BASENAMES = READ_ONLY_BASENAMES + ("restart_app", "commit_change", "undo_last_change")
 TOOL_NAMES = [f"mcp__{SERVER_NAME}__{n}" for n in TOOL_BASENAMES]
-READ_ONLY_TOOL_NAMES = TOOL_NAMES[:2] + [TOOL_NAMES[3]]
+READ_ONLY_TOOL_NAMES = [f"mcp__{SERVER_NAME}__{n}" for n in READ_ONLY_BASENAMES]
+AXE_URL = "https://cdn.jsdelivr.net/npm/axe-core@4/axe.min.js"
+_axe_source: str | None = None
 
 
 def _text(s: str) -> dict[str, Any]:
@@ -50,6 +52,27 @@ def pixel_diff(a: Path, b: Path) -> float | None:
     diff = ImageChops.difference(ia, ib).convert("L").point(lambda v: 255 if v > 16 else 0)
     hist = diff.histogram()
     return hist[255] / (ia.width * ia.height)
+
+
+async def _launch(p):
+    try:
+        return await p.chromium.launch()
+    except Exception:  # Chromium de Playwright absent : on prend Chrome installé
+        return await p.chromium.launch(channel="chrome")
+
+
+def _axe_script(repo: Path) -> str:
+    """axe-core : copie locale du projet si elle existe (node_modules), sinon le CDN jsDelivr."""
+    global _axe_source
+    if _axe_source is None:
+        local = repo / "node_modules" / "axe-core" / "axe.min.js"
+        if local.exists():
+            _axe_source = local.read_text(encoding="utf-8")
+        else:
+            import urllib.request
+            with urllib.request.urlopen(AXE_URL, timeout=30) as r:
+                _axe_source = r.read().decode()
+    return _axe_source
 
 
 def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
@@ -112,10 +135,7 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         width = int(args.get("width", 1280))
         errors: list[str] = []
         async with async_playwright() as p:
-            try:
-                browser = await p.chromium.launch()
-            except Exception:  # Chromium de Playwright absent : on prend Chrome installé
-                browser = await p.chromium.launch(channel="chrome")
+            browser = await _launch(p)
             pg = await browser.new_page(viewport={"width": width, "height": 900 if width > 600 else 844})
             pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
             pg.on("pageerror", lambda e: errors.append(str(e)))
@@ -140,6 +160,56 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
             {"type": "image", "data": base64.b64encode(png).decode(), "mimeType": "image/png"},
             {"type": "text", "text": f"Largeur {width}px. {note}"},
         ]}
+
+    @tool(
+        "check_accessibility",
+        "Audit d'accessibilité complet avec axe-core (le moteur de référence, plus exhaustif que "
+        "Lighthouse) : violations WCAG 2.2 A/AA classées par impact, avec les éléments fautifs.",
+        {"type": "object", "properties": {"page": {"type": "string"}, "width": {"type": "integer"}},
+         "required": ["page"]},
+    )
+    async def check_accessibility(args):
+        if not runner.is_up():
+            return _err(f"L'appli ne répond pas sur {cfg.url}. Appelle restart_app d'abord.")
+        try:
+            from playwright.async_api import async_playwright
+            script = await asyncio.to_thread(_axe_script, repo)
+        except Exception as e:  # noqa: BLE001
+            return _err(f"axe-core indisponible : {e}")
+        async with async_playwright() as p:
+            browser = await _launch(p)
+            ctx = await browser.new_context(bypass_csp=True,
+                                            viewport={"width": int(args.get("width", 1280)), "height": 900})
+            pg = await ctx.new_page()
+            await pg.goto(page_url(args["page"]), wait_until="networkidle", timeout=60_000)
+            await pg.add_script_tag(content=script)
+            res = await pg.evaluate(
+                "() => axe.run(document, {runOnly: {type: 'tag', values: "
+                "['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa','best-practice']}})"
+            )
+            await browser.close()
+        order = {"critical": 0, "serious": 1, "moderate": 2, "minor": 3}
+        viol = sorted(res["violations"], key=lambda v: order.get(v.get("impact"), 4))
+        out = [{
+            "id": v["id"], "impact": v.get("impact"), "help": v["help"], "count": len(v["nodes"]),
+            "examples": [{"target": n["target"], "html": n["html"][:160]} for n in v["nodes"][:3]],
+        } for v in viol]
+        state.setdefault("axe", {})[args["page"]] = len(viol)
+        return _text(json.dumps({"violations": out, "passes": len(res["passes"])}, ensure_ascii=False, indent=1))
+
+    @tool(
+        "bundle_report",
+        "Poids gzip du JS et du CSS du build et les plus gros fichiers. Lance d'abord restart_app "
+        "(qui reconstruit) pour un chiffre à jour.",
+        {"type": "object", "properties": {}},
+    )
+    async def bundle_report(args):
+        if not cfg.dist_dir:
+            return _err("dist_dir n'est pas configuré dans .app-improver.toml.")
+        stats = await asyncio.to_thread(bundle_stats, repo / cfg.dist_dir)
+        if stats is None:
+            return _err(f"Dossier de build introuvable : {cfg.dist_dir}. Lance restart_app pour reconstruire.")
+        return _text(json.dumps(stats, ensure_ascii=False, indent=1))
 
     @tool(
         "restart_app",
@@ -213,7 +283,8 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         state.setdefault("reverted", []).append(last)
         return _text(f"Commit {last['sha']} ({last['message']}) annulé.")
 
-    return [measure_performance, screenshot, restart_app, run_checks, commit_change, undo_last_change]
+    return [measure_performance, screenshot, check_accessibility, bundle_report, run_checks,
+            restart_app, commit_change, undo_last_change]
 
 
 def build_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):

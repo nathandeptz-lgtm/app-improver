@@ -6,7 +6,10 @@ start_cmd      = "npm run preview -- --port 4173 --strictPort"
 test_cmd       = "npm test -- --run"
 lint_cmd       = "npm run lint"
 url            = "http://localhost:4173"
-pages          = ["/", "/produits", "/panier"]
+pages          = ["auto"]  # ou une liste : ["/", "/produits", "/panier"]
+max_pages      = 8
+dist_dir       = "dist"    # pour suivre le poids du JS et du CSS
+lint_file_cmd  = "npx eslint {file}"  # lint après chaque modification de l'agent
 production_url = "https://www.mon-site.fr/"   # pour les données terrain CrUX (optionnel)
 
 [measure]
@@ -20,6 +23,7 @@ accessibility = 95
 lcp_ms        = 2500
 cls           = 0.1
 tbt_ms        = 200
+js_kb         = 170      # poids gzip max du JS
 
 [agent]
 model          = "claude-opus-5-5"
@@ -31,4 +35,6 @@ max_changes    = 5       # améliorations max par PR
 [guardrails]
 base_branch     = "main"
 draft_pr        = false
+max_open_prs    = 2      # pas de nouvelle PR si 2 attendent déjà une relecture
+rules_file      = "APP_IMPROVER.md"
 protected_paths = [".env", ".env.*", "*.pem", ".github/workflows/*", "package-lock.json"]

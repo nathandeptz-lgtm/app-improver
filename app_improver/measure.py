@@ -156,6 +156,14 @@ def gate(before: dict, after: dict, budgets: dict, max_score_drop: int) -> list[
         if a is not None and a < b - max_score_drop:
             problems.append(f"score {cat} en baisse : {b} → {a}")
     num = after.get("numeric", {})
+    # Les scores plafonnent (un score de 25 ne peut plus beaucoup baisser) : on regarde aussi les
+    # métriques brutes. Régression = +20 % ET au-delà d'un seuil absolu, pour ignorer le bruit.
+    floors = {"LCP": 500, "TBT": 100, "FCP": 300, "CLS": 0.05}
+    for metric, floor in floors.items():
+        b, a = before.get("numeric", {}).get(metric), num.get(metric)
+        if b is not None and a is not None and a > b * 1.2 and a - b > floor:
+            fmt = (lambda v: f"{v:.3f}") if metric == "CLS" else (lambda v: f"{round(v)} ms")
+            problems.append(f"{metric} en hausse : {fmt(b)} → {fmt(a)}")
     limits = {
         "performance": ("scores", "performance", "min"),
         "accessibility": ("scores", "accessibility", "min"),
@@ -181,3 +189,41 @@ def gate(before: dict, after: dict, budgets: dict, max_score_drop: int) -> list[
 
 def median_of(values: list[float]) -> float:
     return statistics.median(values) if values else 0.0
+
+
+# --- Poids du build (idée de size-limit / bundlewatch) -------------------------------------------
+
+def bundle_stats(dist: Path) -> dict | None:
+    """Poids gzip du JS et du CSS produits par le build. None si pas de dossier de build."""
+    import gzip
+    if not dist.is_dir():
+        return None
+    js = css = 0
+    files = []
+    for f in dist.rglob("*"):
+        if f.suffix not in (".js", ".mjs", ".css") or not f.is_file() or ".map" in f.name:
+            continue
+        size = len(gzip.compress(f.read_bytes(), 6))
+        if f.suffix == ".css":
+            css += size
+        else:
+            js += size
+        files.append((f.relative_to(dist).as_posix(), size))
+    files.sort(key=lambda x: -x[1])
+    return {
+        "js_kb": round(js / 1024, 1),
+        "css_kb": round(css / 1024, 1),
+        "largest": [{"file": n, "gzip_kb": round(s / 1024, 1)} for n, s in files[:8]],
+    }
+
+
+def bundle_gate(before: dict | None, after: dict | None, budgets: dict, tolerance_kb: float = 1.0) -> list[str]:
+    if not before or not after:
+        return []
+    problems = []
+    for key in ("js_kb", "css_kb"):
+        if after[key] > before[key] + tolerance_kb:
+            problems.append(f"{key.split('_')[0].upper()} plus lourd : {before[key]} → {after[key]} Ko gzip")
+    if "js_kb" in budgets and after["js_kb"] > budgets["js_kb"] >= before["js_kb"]:
+        problems.append(f"budget js_kb dépassé : {after['js_kb']} Ko (limite {budgets['js_kb']})")
+    return problems

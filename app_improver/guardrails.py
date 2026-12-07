@@ -62,3 +62,56 @@ def make_guard(repo: Path, cfg: AppConfig, read_only: bool):
         return {}
 
     return guard
+
+
+def make_lint_on_edit(repo: Path, cfg: AppConfig):
+    """Après chaque modification, lint du fichier touché et retour immédiat à l'agent
+    (idée d'Aider et SWE-agent : une erreur vue tout de suite coûte moins qu'une erreur vue au build)."""
+    import asyncio
+    import shlex
+
+    async def hook(input_data, tool_use_id, context):
+        if not cfg.lint_file_cmd:
+            return {}
+        path = (input_data.get("tool_input") or {}).get("file_path", "")
+        if not path or not re.search(r"\.(jsx?|tsx?|mjs|cjs|vue|svelte|astro|html|css|scss|py)$", path):
+            return {}
+        cmd = cfg.lint_file_cmd.replace("{file}", shlex.quote(path))
+        proc = await asyncio.create_subprocess_shell(
+            cmd, cwd=repo, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
+        )
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), timeout=60)
+        except asyncio.TimeoutError:
+            proc.kill()
+            return {}
+        if proc.returncode == 0:
+            return {}
+        return {"hookSpecificOutput": {
+            "hookEventName": "PostToolUse",
+            "additionalContext": f"Le lint signale des erreurs dans {path} ; corrige-les avant de continuer :\n"
+                                 + out.decode(errors="replace")[-3000:],
+        }}
+
+    return hook
+
+
+def make_session_log(log_path: Path):
+    """Journal de chaque appel d'outil (idée des journaux de session de Copilot coding agent),
+    pour comprendre après coup ce que l'agent a fait. Gardé dans l'artefact du workflow."""
+    import json
+    import time
+
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+
+    async def hook(input_data, tool_use_id, context):
+        entry = {
+            "t": time.strftime("%H:%M:%S"),
+            "tool": input_data.get("tool_name"),
+            "input": json.dumps(input_data.get("tool_input"), ensure_ascii=False)[:500],
+        }
+        with log_path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        return {}
+
+    return hook
