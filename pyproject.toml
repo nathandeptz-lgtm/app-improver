@@ -1,0 +1,19 @@
+[project]
+name = "app-improver"
+version = "0.1.0"
+description = "Agent IA qui audite et améliore les performances et l'interface d'une application web, puis ouvre des PR."
+requires-python = ">=3.10"
+dependencies = [
+  "claude-agent-sdk>=0.2.170",
+  "playwright>=1.45",
+]
+
+[project.scripts]
+app-improver = "app_improver.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["app_improver"]

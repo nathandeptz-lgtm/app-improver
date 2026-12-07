@@ -1,0 +1,60 @@
+"""Configuration de l'agent, lue depuis `.app-improver.toml` à la racine de l'appli cible."""
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+CONFIG_FILE = ".app-improver.toml"
+
+
+@dataclass
+class AppConfig:
+    # Commandes de l'appli cible (laissez vide ce qui n'existe pas)
+    install_cmd: str = ""            # ex. "npm ci"
+    build_cmd: str = ""              # ex. "npm run build"
+    start_cmd: str = ""              # ex. "npm run preview -- --port 4173"
+    test_cmd: str = ""               # ex. "npm test"
+    lint_cmd: str = ""               # ex. "npm run lint"
+    url: str = "http://localhost:3000"
+    pages: list[str] = field(default_factory=lambda: ["/"])  # pages à auditer
+    ready_timeout_s: int = 90
+    production_url: str = ""         # URL publique, pour les données terrain CrUX (CRUX_API_KEY)
+
+    # Mesure
+    lighthouse_runs: int = 3         # passes par mesure, on garde la médiane
+    max_score_drop: int = 3          # baisse de score tolérée (bruit) avant de bloquer la PR
+    budgets: dict = field(default_factory=dict)  # ex. {"performance": 90, "lcp_ms": 2500, "cls": 0.1}
+    devtools_mcp: bool = True        # donne à l'agent Chrome DevTools MCP (traces, phases du LCP)
+
+    # Agent
+    model: str = "claude-opus-5-5"
+    effort: str = "high"             # low | medium | high | xhigh | max
+    max_turns: int = 120
+    max_budget_usd: float = 10.0
+    max_changes: int = 5             # nombre max d'améliorations par PR
+
+    # Garde-fous
+    protected_paths: list[str] = field(
+        default_factory=lambda: [".env", ".env.*", "*.pem", ".github/workflows/*", "package-lock.json"]
+    )
+    base_branch: str = "main"
+    branch_prefix: str = "app-improver"
+    draft_pr: bool = False
+
+    @classmethod
+    def load(cls, repo: Path) -> "AppConfig":
+        path = repo / CONFIG_FILE
+        if not path.exists():
+            return cls()
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        flat: dict = {}
+        for section in ("app", "agent", "measure", "guardrails"):
+            flat.update(data.get(section, {}))
+        if "budgets" in data:
+            flat["budgets"] = data["budgets"]
+        known = {f for f in cls.__dataclass_fields__}
+        unknown = set(flat) - known
+        if unknown:
+            raise ValueError(f"Clés inconnues dans {CONFIG_FILE}: {sorted(unknown)}")
+        return cls(**flat)

@@ -1,0 +1,230 @@
+"""Outils sur mesure donnés à l'agent : mesurer, voir l'interface, relancer l'appli, vérifier, et
+enregistrer ou annuler chaque changement (un commit par amélioration, comme Aider)."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from claude_agent_sdk import create_sdk_mcp_server, tool
+
+from .app_runner import AppRunner, run
+from .config import AppConfig
+from .measure import lighthouse
+
+SERVER_NAME = "improver"
+TOOL_BASENAMES = ("measure_performance", "screenshot", "restart_app", "run_checks",
+                  "commit_change", "undo_last_change")
+TOOL_NAMES = [f"mcp__{SERVER_NAME}__{n}" for n in TOOL_BASENAMES]
+READ_ONLY_TOOL_NAMES = TOOL_NAMES[:2] + [TOOL_NAMES[3]]
+
+
+def _text(s: str) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": s}]}
+
+
+def _err(s: str) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": s}], "is_error": True}
+
+
+def _git(repo: Path, *args: str) -> tuple[int, str]:
+    p = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+def pixel_diff(a: Path, b: Path) -> float | None:
+    """Part des pixels qui ont changé entre deux captures (0 à 1). None si Pillow absent."""
+    try:
+        from PIL import Image, ImageChops
+    except ImportError:
+        return None
+    ia, ib = Image.open(a).convert("RGB"), Image.open(b).convert("RGB")
+    if ia.size != ib.size:
+        h = min(ia.height, ib.height)
+        ia, ib = ia.crop((0, 0, ia.width, h)), ib.crop((0, 0, ib.width, h))
+        if ia.size != ib.size:
+            return 1.0
+    diff = ImageChops.difference(ia, ib).convert("L").point(lambda v: 255 if v > 16 else 0)
+    hist = diff.histogram()
+    return hist[255] / (ia.width * ia.height)
+
+
+def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
+    """Crée les outils. `state` garde mesures, captures et commits pour le rapport final."""
+    lh_dir = repo / ".app-improver" / "lighthouse"
+    shots_dir = repo / ".app-improver" / "shots"
+
+    def page_url(page: str) -> str:
+        return cfg.url.rstrip("/") + "/" + page.lstrip("/")
+
+    @tool(
+        "measure_performance",
+        "Mesure une page avec Lighthouse (médiane de plusieurs passes pour lisser le bruit) : scores, "
+        "Core Web Vitals, opportunités classées par gain, audits en échec, et l'écart entre passes. "
+        "Un écart de score inférieur au 'spread' n'est pas un vrai gain.",
+        {
+            "type": "object",
+            "properties": {
+                "page": {"type": "string", "description": "Chemin, ex. '/' ou '/produits'"},
+                "form_factor": {"type": "string", "enum": ["mobile", "desktop"]},
+                "quick": {"type": "boolean", "description": "Une seule passe (exploration rapide)"},
+            },
+            "required": ["page"],
+        },
+    )
+    async def measure_performance(args):
+        if not runner.is_up():
+            return _err(f"L'appli ne répond pas sur {cfg.url}. Appelle restart_app d'abord.")
+        runs = 1 if args.get("quick") else cfg.lighthouse_runs
+        try:
+            summary = await lighthouse(page_url(args["page"]), args.get("form_factor", "mobile"), runs, lh_dir)
+        except Exception as e:  # noqa: BLE001
+            return _err(f"Lighthouse a échoué : {e}")
+        summary.pop("numeric", None)
+        return _text(json.dumps(summary, ensure_ascii=False, indent=1))
+
+    @tool(
+        "screenshot",
+        "Capture d'écran d'une page pour juger l'interface (mise en page, hiérarchie, contraste, "
+        "responsive). label='before'/'after' garde la capture pour la PR et, pour 'after', calcule "
+        "la part de pixels modifiés par rapport à 'before'. Renvoie aussi les erreurs console.",
+        {
+            "type": "object",
+            "properties": {
+                "page": {"type": "string"},
+                "width": {"type": "integer", "description": "390 = mobile, 1280 = desktop"},
+                "full_page": {"type": "boolean"},
+                "label": {"type": "string", "enum": ["before", "after", "probe"]},
+            },
+            "required": ["page"],
+        },
+    )
+    async def screenshot(args):
+        if not runner.is_up():
+            return _err(f"L'appli ne répond pas sur {cfg.url}. Appelle restart_app d'abord.")
+        try:
+            from playwright.async_api import async_playwright
+        except ImportError:
+            return _err("Playwright n'est pas installé : pip install playwright && playwright install chromium")
+        width = int(args.get("width", 1280))
+        errors: list[str] = []
+        async with async_playwright() as p:
+            try:
+                browser = await p.chromium.launch()
+            except Exception:  # Chromium de Playwright absent : on prend Chrome installé
+                browser = await p.chromium.launch(channel="chrome")
+            pg = await browser.new_page(viewport={"width": width, "height": 900 if width > 600 else 844})
+            pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+            pg.on("pageerror", lambda e: errors.append(str(e)))
+            await pg.goto(page_url(args["page"]), wait_until="networkidle", timeout=60_000)
+            png = await pg.screenshot(full_page=bool(args.get("full_page", False)))
+            await browser.close()
+        note = "Aucune erreur console." if not errors else "Erreurs console :\n- " + "\n- ".join(errors[:10])
+        label = args.get("label", "probe")
+        if label in ("before", "after"):
+            shots_dir.mkdir(parents=True, exist_ok=True)
+            slug = args["page"].strip("/").replace("/", "_") or "home"
+            path = shots_dir / f"{slug}-{width}-{label}.png"
+            path.write_bytes(png)
+            if label == "after":
+                before = shots_dir / f"{slug}-{width}-before.png"
+                if before.exists():
+                    d = pixel_diff(before, path)
+                    if d is not None:
+                        note += f" Pixels modifiés vs 'before' : {d:.1%}."
+                        state.setdefault("visual", {})[f"{args['page']} @{width}px"] = round(d, 4)
+        return {"content": [
+            {"type": "image", "data": base64.b64encode(png).decode(), "mimeType": "image/png"},
+            {"type": "text", "text": f"Largeur {width}px. {note}"},
+        ]}
+
+    @tool(
+        "restart_app",
+        "Reconstruit et redémarre l'appli cible (build_cmd puis start_cmd). À appeler après une "
+        "modification avant de re-mesurer.",
+        {"type": "object", "properties": {}},
+    )
+    async def restart_app(args):
+        msg = await asyncio.to_thread(runner.restart)
+        return _text(msg) if runner.is_up() else _err(msg)
+
+    @tool(
+        "run_checks",
+        "Lance les vérifications du projet (lint, tests, build) et renvoie le résultat de chacune.",
+        {"type": "object", "properties": {}},
+    )
+    async def run_checks(args):
+        result = await asyncio.to_thread(run_all_checks, repo, cfg)
+        state["checks"] = {k: v["ok"] for k, v in result.items()}
+        lines = [f"## {k} : {'OK' if v['ok'] else 'ÉCHEC'}\n{v['output']}" for k, v in result.items()]
+        return _text("\n\n".join(lines) or "Aucune vérification configurée.")
+
+    @tool(
+        "commit_change",
+        "Enregistre UNE amélioration terminée et vérifiée dans un commit dédié (un commit par "
+        "amélioration, pour que les relecteurs puissent garder ou retirer chacune). Lance les "
+        "vérifications d'abord ; refuse si elles échouent.",
+        {
+            "type": "object",
+            "properties": {
+                "message": {"type": "string", "description": "Message de commit court, au présent, en français"},
+                "impact": {"type": "string", "description": "Gain mesuré, ex. 'LCP 4,1 s → 2,3 s'"},
+            },
+            "required": ["message", "impact"],
+        },
+    )
+    async def commit_change(args):
+        code, status = _git(repo, "status", "--porcelain")
+        if not status:
+            return _err("Rien à enregistrer : aucun fichier modifié.")
+        checks = await asyncio.to_thread(run_all_checks, repo, cfg)
+        failed = [k for k, v in checks.items() if not v["ok"]]
+        if failed:
+            out = "\n\n".join(f"## {k}\n{checks[k]['output']}" for k in failed)
+            return _err(f"Vérifications en échec ({', '.join(failed)}), commit refusé. Corrige ou "
+                        f"appelle undo_last_change.\n{out}")
+        _git(repo, "add", "-A")
+        code, out = _git(repo, "commit", "-m", f"{args['message']}\n\nImpact : {args['impact']}\n\nGénéré par App Improver.")
+        if code:
+            return _err(out)
+        sha = _git(repo, "rev-parse", "--short", "HEAD")[1]
+        state.setdefault("commits", []).append({"sha": sha, "message": args["message"], "impact": args["impact"]})
+        return _text(f"Commit {sha} créé.")
+
+    @tool(
+        "undo_last_change",
+        "Annule les modifications non enregistrées (si dirty=true) ou, sinon, le dernier commit créé "
+        "par commit_change. À utiliser quand une piste n'apporte rien ou casse quelque chose.",
+        {"type": "object", "properties": {"dirty": {"type": "boolean"}}, "required": ["dirty"]},
+    )
+    async def undo_last_change(args):
+        if args.get("dirty", True):
+            _git(repo, "reset", "--hard", "HEAD")
+            _git(repo, "clean", "-fd", "-e", ".app-improver")
+            return _text("Modifications non enregistrées annulées.")
+        commits = state.get("commits", [])
+        if not commits:
+            return _err("Aucun commit d'App Improver à annuler.")
+        last = commits.pop()
+        _git(repo, "reset", "--hard", "HEAD~1")
+        state.setdefault("reverted", []).append(last)
+        return _text(f"Commit {last['sha']} ({last['message']}) annulé.")
+
+    return [measure_performance, screenshot, restart_app, run_checks, commit_change, undo_last_change]
+
+
+def build_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
+    """Serveur MCP en mémoire exposant les outils à l'agent."""
+    return create_sdk_mcp_server(name=SERVER_NAME, version="0.2.0", tools=make_tools(repo, cfg, runner, state))
+
+
+def run_all_checks(repo: Path, cfg: AppConfig) -> dict[str, dict]:
+    result = {}
+    for name, cmd in (("lint", cfg.lint_cmd), ("tests", cfg.test_cmd), ("build", cfg.build_cmd)):
+        if cmd:
+            code, out = run(cmd, repo)
+            result[name] = {"ok": code == 0, "output": out if code else out[-800:]}
+    return result

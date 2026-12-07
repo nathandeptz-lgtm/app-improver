@@ -1,0 +1,183 @@
+"""Mesures fiables : Lighthouse en médiane de plusieurs passes, données terrain CrUX, et contrôle anti-régression.
+
+Pourquoi : une seule passe Lighthouse varie de ±5 à 10 points ; les agents qui décident sur une
+seule mesure « améliorent » souvent du bruit. Et le labo ne dit pas tout : les données terrain
+(CrUX, vrais utilisateurs Chrome) servent à choisir quoi corriger en priorité.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import statistics
+import time
+import urllib.request
+from pathlib import Path
+
+CWV = {
+    "first-contentful-paint": "FCP",
+    "largest-contentful-paint": "LCP",
+    "total-blocking-time": "TBT",
+    "cumulative-layout-shift": "CLS",
+    "speed-index": "SpeedIndex",
+    "interactive": "TTI",
+}
+
+
+def summarize_lighthouse(lhr: dict) -> dict:
+    """Réduit un rapport Lighthouse (~1 Mo) à l'essentiel pour l'agent."""
+    cats = {k: round((v.get("score") or 0) * 100) for k, v in lhr.get("categories", {}).items()}
+    audits = lhr.get("audits", {})
+    metrics = {label: audits[k].get("displayValue") for k, label in CWV.items() if k in audits}
+    numeric = {label: audits[k].get("numericValue") for k, label in CWV.items() if k in audits}
+    opportunities, failing = [], []
+    for a in audits.values():
+        score = a.get("score")
+        if score is None or score >= 0.9 or a["id"] in CWV:
+            continue
+        details = a.get("details") or {}
+        item = {"id": a["id"], "title": a.get("title"), "value": a.get("displayValue")}
+        items = details.get("items") or []
+        if items:
+            item["examples"] = []
+            for it in items[:3]:
+                ex = {k: v for k, v in it.items() if k in ("url", "node", "wastedBytes", "wastedMs", "totalBytes")}
+                if isinstance(ex.get("node"), dict):
+                    ex["node"] = ex["node"].get("snippet") or ex["node"].get("selector")
+                item["examples"].append(ex)
+        if details.get("type") == "opportunity":
+            item["savings_ms"] = details.get("overallSavingsMs")
+            opportunities.append(item)
+        else:
+            failing.append(item)
+    opportunities.sort(key=lambda x: -(x.get("savings_ms") or 0))
+    return {
+        "scores": cats,
+        "metrics": metrics,
+        "numeric": numeric,
+        "top_opportunities": opportunities[:8],
+        "failing_audits": failing[:15],
+    }
+
+
+async def lighthouse_once(url: str, form_factor: str, out_dir: Path | None) -> dict:
+    flags = [
+        "npx", "-y", "lighthouse@12", url,
+        "--output=json", "--output-path=stdout", "--quiet",
+        "--only-categories=performance,accessibility,best-practices,seo",
+        "--chrome-flags=--headless=new --no-sandbox --disable-gpu",
+    ]
+    if form_factor == "desktop":
+        flags.append("--preset=desktop")
+    proc = await asyncio.create_subprocess_exec(
+        *flags, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+    )
+    stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=300)
+    if proc.returncode != 0:
+        raise RuntimeError(stderr.decode()[-2000:])
+    if out_dir:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / f"lhr-{form_factor}-{int(time.time() * 1000)}.json").write_bytes(stdout)
+    return summarize_lighthouse(json.loads(stdout))
+
+
+async def lighthouse(url: str, form_factor: str = "mobile", runs: int = 3, out_dir: Path | None = None) -> dict:
+    """Lance `runs` passes et garde la passe médiane (sur le score de performance), comme Lighthouse CI."""
+    results = [await lighthouse_once(url, form_factor, out_dir) for _ in range(max(1, runs))]
+    results.sort(key=lambda r: r["scores"].get("performance", 0))
+    median = results[len(results) // 2]
+    perf = [r["scores"].get("performance", 0) for r in results]
+    median["variance"] = {
+        "runs": len(results),
+        "performance_scores": perf,
+        "spread": max(perf) - min(perf),
+    }
+    return median
+
+
+# --- Données terrain (CrUX) -------------------------------------------------------------------
+
+def crux(production_url: str, form_factor: str = "PHONE") -> dict | None:
+    """p75 des vrais utilisateurs Chrome sur 28 jours. Nécessite CRUX_API_KEY. None si indisponible."""
+    key = os.environ.get("CRUX_API_KEY")
+    if not key or not production_url:
+        return None
+    body = json.dumps({"url": production_url, "formFactor": form_factor}).encode()
+    for attempt in ("url", "origin"):
+        if attempt == "origin":
+            from urllib.parse import urlsplit
+            parts = urlsplit(production_url)
+            body = json.dumps({"origin": f"{parts.scheme}://{parts.netloc}", "formFactor": form_factor}).encode()
+        req = urllib.request.Request(
+            f"https://chromeuxreport.googleapis.com/v1/records:queryRecord?key={key}",
+            data=body, headers={"Content-Type": "application/json"}, method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                rec = json.load(r).get("record", {})
+        except Exception:
+            continue  # 404 = pas assez de trafic pour cette URL : on tente l'origine
+        out = {"scope": attempt}
+        for name, m in rec.get("metrics", {}).items():
+            p75 = (m.get("percentiles") or {}).get("p75")
+            if p75 is not None:
+                out[name] = p75
+        return out
+    return None
+
+
+FIELD_THRESHOLDS = {  # seuils « bon » de Google
+    "largest_contentful_paint": 2500,
+    "interaction_to_next_paint": 200,
+    "cumulative_layout_shift": 0.1,
+}
+
+
+def describe_field(field: dict | None) -> str:
+    if not field:
+        return "Pas de données terrain (CrUX) disponibles : base-toi sur les mesures de labo."
+    lines = [f"Données terrain CrUX (p75, 28 jours, mobile, niveau {field['scope']}) :"]
+    for name, good in FIELD_THRESHOLDS.items():
+        if name in field:
+            v = float(field[name])
+            lines.append(f"- {name} = {field[name]} ({'bon' if v <= good else 'À AMÉLIORER'}, seuil {good})")
+    lines.append("Priorise ce qui est mauvais sur le terrain. INP n'a pas d'équivalent labo : utilise "
+                 "TBT et les traces d'interaction comme indices, sans promettre de gain INP.")
+    return "\n".join(lines)
+
+
+# --- Contrôle anti-régression ----------------------------------------------------------------
+
+def gate(before: dict, after: dict, budgets: dict, max_score_drop: int) -> list[str]:
+    """Compare deux mesures (sorties de `lighthouse`). Renvoie la liste des problèmes bloquants."""
+    problems = []
+    for cat, b in before.get("scores", {}).items():
+        a = after.get("scores", {}).get(cat)
+        if a is not None and a < b - max_score_drop:
+            problems.append(f"score {cat} en baisse : {b} → {a}")
+    num = after.get("numeric", {})
+    limits = {
+        "performance": ("scores", "performance", "min"),
+        "accessibility": ("scores", "accessibility", "min"),
+        "lcp_ms": ("numeric", "LCP", "max"),
+        "tbt_ms": ("numeric", "TBT", "max"),
+        "cls": ("numeric", "CLS", "max"),
+    }
+    for key, limit in budgets.items():
+        if key not in limits:
+            continue
+        section, metric, kind = limits[key]
+        val = (after.get("scores", {}) if section == "scores" else num).get(metric)
+        if val is None:
+            continue
+        # Un budget n'est bloquant que si on était dans le budget avant (on ne bloque pas un existant).
+        prev = (before.get("scores", {}) if section == "scores" else before.get("numeric", {})).get(metric)
+        broke = (val < limit) if kind == "min" else (val > limit)
+        was_ok = prev is None or ((prev >= limit) if kind == "min" else (prev <= limit))
+        if broke and was_ok:
+            problems.append(f"budget {key} dépassé : {round(val, 3)} (limite {limit})")
+    return problems
+
+
+def median_of(values: list[float]) -> float:
+    return statistics.median(values) if values else 0.0

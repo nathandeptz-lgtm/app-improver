@@ -1,0 +1,102 @@
+# À copier dans le dépôt de l'appli cible : .github/workflows/app-improver.yml
+# Secret requis : ANTHROPIC_API_KEY. Optionnel : CRUX_API_KEY (données terrain Google).
+name: App Improver
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"          # chaque lundi à 5h UTC : passe d'amélioration
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "audit, improve, build ou review"
+        type: choice
+        options: [improve, audit, build, review]
+        default: improve
+      focus:
+        description: "perf, ui ou both (audit et improve)"
+        type: choice
+        options: [both, perf, ui]
+        default: both
+      description:
+        description: "Mode build : l'écran ou la fonctionnalité à créer"
+        type: string
+        default: ""
+      pr:
+        description: "Mode review : numéro de la PR"
+        type: string
+        default: ""
+  issue_comment:
+    types: [created]             # commenter « /app-improver » sur une PR relance l'agent dessus
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: app-improver-${{ github.event.issue.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  improve:
+    # Sur un commentaire : seulement sur une PR, seulement par quelqu'un qui a les droits d'écriture.
+    if: >
+      github.event_name != 'issue_comment' || (
+        github.event.issue.pull_request &&
+        startsWith(github.event.comment.body, '/app-improver') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer App Improver
+        # Par défaut : copie du dossier app-improver dans tools/app-improver du dépôt.
+        # Sinon, définis la variable de dépôt APP_IMPROVER_SOURCE (ex. git+https://github.com/moi/app-improver).
+        run: |
+          pip install "${{ vars.APP_IMPROVER_SOURCE || './tools/app-improver' }}"
+          python -m playwright install --with-deps chromium
+
+      - name: Lancer l'agent
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CRUX_API_KEY: ${{ secrets.CRUX_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          MODE: ${{ inputs.mode || 'improve' }}
+          FOCUS: ${{ inputs.focus || 'both' }}
+          DESCRIPTION: ${{ inputs.description }}
+          PR_INPUT: ${{ inputs.pr }}
+          PR_COMMENTED: ${{ github.event.issue.number }}
+        run: |
+          git config user.name "app-improver[bot]"
+          git config user.email "app-improver@users.noreply.github.com"
+          if [ "$EVENT" = "issue_comment" ]; then
+            app-improver review --pr "$PR_COMMENTED"
+          elif [ "$MODE" = "review" ]; then
+            app-improver review --pr "$PR_INPUT"
+          elif [ "$MODE" = "build" ]; then
+            app-improver build "$DESCRIPTION"
+          else
+            app-improver "$MODE" --focus "$FOCUS"
+          fi
+
+      - name: Garder le rapport, les mesures et les captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-improver-report
+          path: .app-improver/
+          include-hidden-files: true
+          if-no-files-found: ignore

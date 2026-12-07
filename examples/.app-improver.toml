@@ -1,0 +1,34 @@
+# À placer à la racine de l'appli cible. Exemple pour une appli Vite/React.
+[app]
+install_cmd    = "npm ci"
+build_cmd      = "npm run build"
+start_cmd      = "npm run preview -- --port 4173 --strictPort"
+test_cmd       = "npm test -- --run"
+lint_cmd       = "npm run lint"
+url            = "http://localhost:4173"
+pages          = ["/", "/produits", "/panier"]
+production_url = "https://www.mon-site.fr/"   # pour les données terrain CrUX (optionnel)
+
+[measure]
+lighthouse_runs = 3      # médiane de 3 passes
+max_score_drop  = 3      # baisse tolérée (bruit) avant de bloquer
+devtools_mcp    = true   # traces de performance via Chrome DevTools MCP
+
+[budgets]                # la PR passe en brouillon si un budget tenu avant est cassé
+performance   = 90
+accessibility = 95
+lcp_ms        = 2500
+cls           = 0.1
+tbt_ms        = 200
+
+[agent]
+model          = "claude-opus-5-5"
+effort         = "high"  # low | medium | high | xhigh | max
+max_turns      = 120
+max_budget_usd = 10.0    # l'agent s'arrête au-delà
+max_changes    = 5       # améliorations max par PR
+
+[guardrails]
+base_branch     = "main"
+draft_pr        = false
+protected_paths = [".env", ".env.*", "*.pem", ".github/workflows/*", "package-lock.json"]
