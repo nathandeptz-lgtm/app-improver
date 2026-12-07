@@ -43,7 +43,20 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--base", help="Référence de base (défaut : origin/<base_branch>)")
     g.add_argument("--pr", type=int, help="Commente le résultat sur cette PR")
 
+    bn = sub.add_parser("bench", help="Compare plusieurs modèles sur les applis de test")
+    bn.add_argument("--models", default="opus,sonnet,haiku", help="ex. opus,sonnet,haiku ou des identifiants complets")
+    bn.add_argument("--apps", default="", help="Applis de test (défaut : toutes)")
+    bn.add_argument("--effort", default="high")
+    bn.add_argument("--repeat", type=int, default=1, help="Essais par couple appli × modèle")
+    bn.add_argument("--out", type=Path, default=Path("bench-results"))
+
     args = p.parse_args(argv)
+    if args.mode == "bench":
+        from .bench import list_apps, run_bench
+        apps = [a for a in args.apps.split(",") if a] or list_apps()
+        rows = asyncio.run(run_bench(args.models.split(","), apps, args.effort, args.out, args.repeat))
+        print((args.out / "results.md").read_text(encoding="utf-8"))
+        return 0 if all(not r.get("error") for r in rows) else 1
     if args.mode == "guard":
         from .guard import run_guard
         return asyncio.run(run_guard(args.repo, args.base, args.pr))

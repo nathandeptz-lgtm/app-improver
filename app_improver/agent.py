@@ -76,6 +76,7 @@ class RunResult:
     target_missing: list[str] | None = None
     rounds: int = 1
     field_data: dict | None = None
+    duration_s: float = 0.0
     cost_usd: float | None = None
     pr_url: str | None = None
 
@@ -160,6 +161,30 @@ async def measure_pages(cfg: AppConfig, runner: AppRunner, out_dir: Path) -> dic
         except Exception as e:  # noqa: BLE001
             print(f"[app-improver] Mesure impossible pour {page} : {e}")
     return res
+
+
+async def confirmed_regressions(cfg: AppConfig, runner: AppRunner, baseline: dict, final: dict,
+                                out_dir: Path) -> list[str]:
+    """Une régression n'est retenue que si elle résiste à une nouvelle mesure en 3 passes.
+
+    Le banc d'essai a montré qu'une seule passe Lighthouse peut faire perdre 9 points à une page
+    que personne n'a touchée : sans confirmation, la PR partait en brouillon pour rien.
+    """
+    out: list[str] = []
+    for page, b in baseline.items():
+        if page not in final or not gate(b, final[page], cfg.budgets, cfg.max_score_drop):
+            continue
+        if not runner.is_up():
+            runner.restart()
+        url = cfg.url.rstrip("/") + "/" + page.lstrip("/")
+        try:
+            again = await lighthouse(url, "mobile", max(3, cfg.lighthouse_runs), out_dir)
+        except Exception:  # noqa: BLE001
+            again = final[page]
+        problems = gate(b, again, cfg.budgets, cfg.max_score_drop)
+        final[page] = again
+        out += [f"`{page}` : {p} (confirmé sur {again['variance']['runs']} passes)" for p in problems]
+    return out
 
 
 def render_pr_body(r: RunResult, mode: str) -> str:
@@ -251,10 +276,14 @@ async def run_agent(
     repo: Path, mode: str, focus: str = "both", description: str = "",
     pr_number: int | None = None, open_pr: bool = True, verbose: bool = True,
     issue_number: int | None = None, images: list[str] | None = None, selected: list[int] | None = None,
-    target: str = "",
+    target: str = "", overrides: dict | None = None,
 ) -> RunResult:
+    import time as _time
+    t0 = _time.time()
     repo = repo.resolve()
     cfg = AppConfig.load(repo)
+    for k, v in (overrides or {}).items():
+        setattr(cfg, k, v)
     read_only = mode == "audit"
     goal = parse_target(target) if target else []
     out_dir = repo / ".app-improver"
@@ -424,9 +453,7 @@ async def run_agent(
         report.setdefault("title", f"App Improver : {mode}")
         report.setdefault("summary", "")
         if changed:
-            for page, b in baseline.items():
-                if page in final:
-                    regressions += [f"`{page}` : {p}" for p in gate(b, final[page], cfg.budgets, cfg.max_score_drop)]
+            regressions += await confirmed_regressions(cfg, runner, baseline, final, out_dir / "lighthouse")
             checks = {k: v["ok"] for k, v in run_all_checks(repo, cfg).items()}
             if cfg.dist_dir:
                 bundle_after = bundle_stats(repo / cfg.dist_dir)
@@ -450,6 +477,7 @@ async def run_agent(
         commits=state.get("commits", []), reverted=state.get("reverted", []),
         visual=state.get("visual", {}), axe=state.get("axe", {}), field_data=field_data, cost_usd=cost,
         bundle_before=bundle_before, bundle_after=bundle_after,
+        duration_s=round(_time.time() - t0, 1),
         start_sha=start_sha, target_missing=missing if goal else None, rounds=rounds,
         spec=(out_dir / "spec.md").read_text(encoding="utf-8")[:6000] if (mode == "build" and (out_dir / "spec.md").exists()) else "",
     )

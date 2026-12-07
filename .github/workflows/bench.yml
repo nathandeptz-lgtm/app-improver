@@ -1,0 +1,60 @@
+# Banc d'essai : compare les modèles sur les applis de test intégrées. Lancement manuel uniquement.
+# Secret requis : ANTHROPIC_API_KEY (Settings > Secrets and variables > Actions).
+name: Banc d'essai des modèles
+
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "Modèles à comparer (opus, sonnet, haiku ou identifiants complets)"
+        default: "opus,sonnet,haiku"
+        type: string
+      apps:
+        description: "Applis de test (vide = toutes : blog, boutique, dashboard)"
+        default: ""
+        type: string
+      effort:
+        description: "Effort de raisonnement"
+        type: choice
+        options: [high, medium, low, xhigh]
+        default: high
+      repeat:
+        description: "Essais par couple appli × modèle (2-3 pour lisser le hasard)"
+        default: "1"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installer
+        run: |
+          pip install . pillow
+          python -m playwright install --with-deps chromium
+      - name: Lancer le banc
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODELS: ${{ inputs.models }}
+          APPS: ${{ inputs.apps }}
+          EFFORT: ${{ inputs.effort }}
+          REPEAT: ${{ inputs.repeat }}
+        run: |
+          app-improver bench --models "$MODELS" --apps "$APPS" --effort "$EFFORT" --repeat "$REPEAT" --out bench-results
+          cat bench-results/results.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-results
+          path: bench-results/
+          include-hidden-files: true

@@ -19,4 +19,4 @@ build-backend = "setuptools.build_meta"
 packages = ["app_improver"]
 
 [tool.setuptools.package-data]
-app_improver = ["playbooks/*.md"]
+app_improver = ["playbooks/*.md", "bench_apps/**/*", "bench_apps/**/.*"]

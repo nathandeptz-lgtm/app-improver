@@ -1,0 +1,17 @@
+[app]
+install_cmd = "npm install --no-audit --no-fund"
+build_cmd   = "npm run build"
+start_cmd   = "npm run preview"
+test_cmd    = "npm test"
+url         = "http://localhost:4175"
+pages       = ["/"]
+dist_dir    = "dist"
+flows       = ["Chercher le client Alice dans la liste", "Ouvrir l'onglet Réglages et cocher une option"]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 5
+[guardrails]
+protected_paths = [".env", "check.mjs", ".app-improver.toml"]

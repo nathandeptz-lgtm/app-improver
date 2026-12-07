@@ -1,0 +1,17 @@
+[app]
+install_cmd = "python3 prepare.py"
+build_cmd   = "python3 -c \"import shutil,glob,os; shutil.rmtree('dist',True); os.makedirs('dist'); [shutil.copy(f,'dist') for f in glob.glob('*.html')+glob.glob('*.js')+glob.glob('*.png')+glob.glob('*.webp')+glob.glob('*.avif')+glob.glob('*.css')]\""
+start_cmd   = "python3 -m http.server 4173 -d dist"
+test_cmd    = "python3 check.py"
+url         = "http://localhost:4173"
+pages       = ["/", "/produit.html"]
+dist_dir    = "dist"
+flows       = ["Depuis l'accueil, cliquer sur un bouton d'achat"]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 5
+[guardrails]
+protected_paths = [".env", "check.py", "prepare.py", ".app-improver.toml"]
