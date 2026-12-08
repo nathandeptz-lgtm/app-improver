@@ -137,9 +137,11 @@ tableau de bord React) × 3 modèles. Lancer : workflow « bench » ou `app-impr
 
 0 régression et 0 test cassé sur les 9 essais.
 
-- **Sonnet 5.5** : même qualité qu'Opus pour environ 3 fois moins cher. Bon choix pour `improve` et les passages hebdomadaires :
-  `model = "claude-sonnet-5-5"` dans `[agent]`.
-- **Opus 5.5** (par défaut) : à garder pour `build` (créer des écrans), plus ouvert, et les gros dépôts.
+- **Sonnet 5.5** : même qualité qu'Opus pour environ 3 fois moins cher. C'est le choix par défaut
+  (`model = "auto"`) pour `audit`, `improve` et `review`.
+- **Opus 5.5** : choisi automatiquement pour `build` (créer des écrans). Il sert aussi de **passe de
+  secours** : si une passe ne valide rien alors qu'elle a trouvé des problèmes, ou dépasse `max_minutes`
+  (20 min), l'agent relance une seule fois avec Opus en reprenant les constats déjà faits.
 - **Haiku 5.5** : le moins cher, mais lent et faible sur la perf d'une appli React (78 → 79 au lieu de 100).
   À réserver à `audit` ou aux petits sites statiques.
 

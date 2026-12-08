@@ -6,6 +6,7 @@ ni ouvrir de PR, ni toucher aux fichiers protégés.
 """
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import json
 import subprocess
@@ -75,6 +76,7 @@ class RunResult:
     start_sha: str = ""
     target_missing: list[str] | None = None
     rounds: int = 1
+    models_used: list = field(default_factory=list)
     field_data: dict | None = None
     duration_s: float = 0.0
     cost_usd: float | None = None
@@ -126,9 +128,32 @@ def resolve_pages(cfg: AppConfig, runner: AppRunner) -> None:
         print(f"[app-improver] Pages découvertes : {', '.join(cfg.pages)}")
 
 
-async def _agent_round(prompt: str, options: ClaudeAgentOptions, verbose: bool) -> tuple[dict, float | None]:
-    report: dict = {}
-    cost = None
+AUTO_MODELS = {"build": "claude-opus-5-5"}
+DEFAULT_MODEL = "claude-sonnet-5-5"
+
+
+def pick_model(cfg: AppConfig, mode: str) -> str:
+    """Modèle effectif : choix explicite, sinon celui qui a eu le meilleur rapport qualité/prix au banc."""
+    return cfg.model if cfg.model != "auto" else AUTO_MODELS.get(mode, DEFAULT_MODEL)
+
+
+async def _agent_round(prompt: str, options: ClaudeAgentOptions, verbose: bool,
+                       max_minutes: int = 0) -> tuple[dict, float | None, bool]:
+    """Une passe de l'agent. Renvoie (rapport, coût, interrompue_par_le_temps)."""
+    state: dict = {"report": {}, "cost": None}
+    try:
+        if max_minutes:
+            async with asyncio.timeout(max_minutes * 60):
+                await _consume(prompt, options, verbose, state)
+        else:
+            await _consume(prompt, options, verbose, state)
+    except TimeoutError:
+        print(f"[app-improver] Passe arrêtée après {max_minutes} min ; les changements déjà commités sont gardés.")
+        return state["report"], state["cost"], True
+    return state["report"], state["cost"], False
+
+
+async def _consume(prompt: str, options: ClaudeAgentOptions, verbose: bool, state: dict) -> None:
     async for msg in query(prompt=prompt, options=options):
         if isinstance(msg, AssistantMessage) and verbose:
             for block in msg.content:
@@ -137,7 +162,7 @@ async def _agent_round(prompt: str, options: ClaudeAgentOptions, verbose: bool) 
                 elif isinstance(block, ToolUseBlock):
                     print(f"[outil] {block.name} {json.dumps(block.input, ensure_ascii=False)[:160]}")
         elif isinstance(msg, ResultMessage):
-            cost = msg.total_cost_usd
+            state["cost"] = msg.total_cost_usd
             if msg.is_error and not msg.structured_output:
                 print(f"[app-improver] L'agent s'est arrêté : {msg.subtype} {msg.errors or ''}")
             report = dict(msg.structured_output or {})
@@ -146,7 +171,7 @@ async def _agent_round(prompt: str, options: ClaudeAgentOptions, verbose: bool) 
                     report = json.loads(msg.result)
                 except json.JSONDecodeError:
                     report = {"summary": msg.result}
-    return report, cost
+            state["report"] = report
 
 
 async def measure_pages(cfg: AppConfig, runner: AppRunner, out_dir: Path) -> dict:
@@ -271,7 +296,8 @@ def render_pr_body(r: RunResult, mode: str) -> str:
                      "depuis cette branche :\n\n```bash\n"
                      f"app-improver guard --base {r.start_sha[:12]}\n```\n")
     cost = f"{r.cost_usd:.2f} $" if r.cost_usd is not None else "inconnu"
-    lines.append(f"---\n_Généré par App Improver (mode `{mode}`, coût ≈ {cost}). Relis chaque changement "
+    lines.append(f"---\n_Généré par App Improver (mode `{mode}`, "
+                 f"modèle{'s' if len(r.models_used) > 1 else ''} {' puis '.join(r.models_used) or '?'}, coût ≈ {cost}). Relis chaque changement "
                  "avant de fusionner. Commente la PR avec `/app-improver` pour que l'agent applique "
                  "tes remarques._")
     return "\n".join(lines)
@@ -389,7 +415,7 @@ async def run_agent(
 
         own_tools = READ_ONLY_TOOL_NAMES if read_only else TOOL_NAMES
         options = ClaudeAgentOptions(
-            model=cfg.model,
+            model=pick_model(cfg, mode),
             effort=cfg.effort,
             thinking={"type": "adaptive"},
             system_prompt=prompts.system(str(PLAYBOOKS)) + (
@@ -419,11 +445,13 @@ async def run_agent(
         report: dict = {}
         cost = 0.0
         rounds = 0
+        escalated = False
+        models_used = [pick_model(cfg, mode)]
         final, regressions, checks, bundle_after, missing = {}, [], state.get("checks", {}), None, []
         changed = False
         while True:
             rounds += 1
-            round_report, round_cost = await _agent_round(prompt, options, verbose)
+            round_report, round_cost, timed_out = await _agent_round(prompt, options, verbose, cfg.max_minutes)
             cost += round_cost or 0.0
             # On garde les constats et leçons de toutes les passes.
             for k in ("findings", "changes", "follow_ups", "lessons"):
@@ -440,6 +468,20 @@ async def run_agent(
             head_before_round = state.get("_last_head", start_sha)
             head = git(repo, "rev-parse", "HEAD")
             changed = not read_only and head != start_sha
+            # Montée en gamme : la passe n'a rien produit d'utile (rien commité alors qu'il y avait des
+            # constats, ou arrêtée par le temps) → une seule passe de secours avec le modèle plus fort.
+            stuck = not read_only and head == head_before_round and (round_report.get("findings") or timed_out)
+            if stuck and not escalated and cfg.escalate_model and cfg.escalate_model != options.model \
+                    and rounds < cfg.max_rounds + 1:
+                escalated = True
+                options.model = cfg.escalate_model
+                models_used.append(cfg.escalate_model)
+                print(f"[app-improver] Passe sans résultat : nouvelle tentative avec {cfg.escalate_model}.")
+                prompt = prompts.improve_prompt(cfg, focus, extra, None, target) + (
+                    "\n\nUne première passe n'a rien pu valider. Constats déjà faits (à reprendre, sans tout "
+                    "re-auditer) :\n" + json.dumps(round_report.get("findings", [])[:12], ensure_ascii=False)) \
+                    if mode == "improve" else prompt
+                continue
             if not changed:
                 break
             runner.restart()
@@ -483,7 +525,7 @@ async def run_agent(
         visual=state.get("visual", {}), axe=state.get("axe", {}), field_data=field_data, cost_usd=cost,
         bundle_before=bundle_before, bundle_after=bundle_after,
         duration_s=round(_time.time() - t0, 1),
-        start_sha=start_sha, target_missing=missing if goal else None, rounds=rounds,
+        start_sha=start_sha, target_missing=missing if goal else None, rounds=rounds, models_used=models_used,
         spec=(out_dir / "spec.md").read_text(encoding="utf-8")[:6000] if (mode == "build" and (out_dir / "spec.md").exists()) else "",
     )
     body_file = out_dir / f"report-{mode}.md"

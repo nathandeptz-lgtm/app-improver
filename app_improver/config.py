@@ -32,7 +32,11 @@ class AppConfig:
     devtools_mcp: bool = True        # donne à l'agent Chrome DevTools MCP (traces, phases du LCP)
 
     # Agent
-    model: str = "claude-opus-5-5"
+    # "auto" : Sonnet 5.5 pour audit / improve / review (même qualité qu'Opus au banc, ~3× moins cher),
+    # Opus 5.5 pour build (créer des écrans). Ou un identifiant précis, ex. "claude-opus-5-5".
+    model: str = "auto"
+    escalate_model: str = "claude-opus-5-5"  # passe de secours si la première n'aboutit pas ("" = jamais)
+    max_minutes: int = 20            # durée max d'une passe ; ce qui est déjà commité est gardé
     effort: str = "high"             # low | medium | high | xhigh | max
     max_turns: int = 120
     max_budget_usd: float = 10.0

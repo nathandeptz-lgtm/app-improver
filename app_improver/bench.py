@@ -81,7 +81,8 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
                 try:
                     repo = prepare_copy(APPS_DIR / app, tmp / app)
                     res = await run_agent(repo, "improve", open_pr=False, verbose=False,
-                                          overrides={"model": MODELS.get(model, model), "effort": effort})
+                                          overrides={"model": MODELS.get(model, model), "effort": effort,
+                                                     "escalate_model": ""})  # comparaison pure
                     row = summarize(app, model, effort, res)
                     shutil.copytree(repo / ".app-improver", out / f"{app}-{model}-{n + 1}", dirs_exist_ok=True)
                     diff = subprocess.run(["git", "diff", "main", "--stat"], cwd=repo, capture_output=True, text=True).stdout

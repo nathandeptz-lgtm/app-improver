@@ -98,3 +98,25 @@ def test_content_loss():
     lost = {"lines": ["Contact"], "interactive": 3}
     probs = content_loss(b, lost)
     assert len(probs) == 2 and "disparu" in probs[0]
+
+
+def test_pick_model_and_timeout():
+    import asyncio
+    from app_improver import agent
+    from app_improver.config import AppConfig
+    cfg = AppConfig()
+    assert agent.pick_model(cfg, "improve") == "claude-sonnet-5-5"
+    assert agent.pick_model(cfg, "build") == "claude-opus-5-5"
+    cfg.model = "claude-haiku-5-5"
+    assert agent.pick_model(cfg, "build") == "claude-haiku-5-5"
+
+    async def slow(prompt, options, verbose, state):
+        state["report"] = {"findings": [1]}
+        await asyncio.sleep(5)
+    agent._consume, orig = slow, agent._consume
+    try:
+        cfg.max_minutes = 0.0005  # 0,03 s
+        rep, cost, timed_out = asyncio.run(agent._agent_round("p", None, False, cfg.max_minutes))
+        assert timed_out and rep == {"findings": [1]}
+    finally:
+        agent._consume = orig
