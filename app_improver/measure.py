@@ -292,17 +292,35 @@ async def content_snapshot(url: str) -> dict | None:
             await browser.close()
 
 
-def _norm(line: str) -> str:
-    # Les nombres changent tout seuls (dates, totaux, compteurs) : on les neutralise.
-    return re.sub(r"\d+([.,]\d+)?", "#", line.lower()).strip()
+def _fix_mojibake(line: str) -> str:
+    # « PubliÃ© », « 49 â‚¬ » : de l'UTF-8 lu comme Windows-1252. Corriger l'encodage est une bonne
+    # modification, pas une perte de contenu : on compare donc les deux versions réparées.
+    try:
+        return line.encode("cp1252").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return line
+
+
+def _words(line: str) -> set[str]:
+    """Mots de 3 lettres ou plus, sans accents ni nombres (dates, totaux, données aléatoires)."""
+    import unicodedata
+    folded = unicodedata.normalize("NFKD", _fix_mojibake(line).lower())
+    folded = "".join(c for c in folded if not unicodedata.combining(c))
+    return set(re.findall(r"[a-z]{3,}", folded))
 
 
 def content_loss(before: dict | None, after: dict | None) -> list[str]:
     """Textes visibles disparus et éléments interactifs perdus. Vide si rien de notable."""
     if not before or not after:
         return []
-    after_norm = {_norm(x) for x in after["lines"]}
-    lost = [x for x in before["lines"] if _norm(x) not in after_norm]
+    # Un texte est « perdu » si la plupart de ses mots n'apparaissent plus nulle part sur la page :
+    # un contenu déplacé, découpé, reformaté ou affiché par lots n'est pas une perte.
+    after_words: set[str] = set().union(*(_words(x) for x in after["lines"])) if after["lines"] else set()
+    lost = []
+    for x in before["lines"]:
+        w = _words(x)
+        if w and len(w - after_words) / len(w) >= 0.7:
+            lost.append(_fix_mojibake(x))
     problems = []
     if lost and (len(lost) / max(1, len(before["lines"])) > 0.15 or len(lost) >= 3):
         shown = "; ".join(f"« {x[:60]} »" for x in lost[:4])

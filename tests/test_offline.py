@@ -120,3 +120,15 @@ def test_pick_model_and_timeout():
         assert timed_out and rep == {"findings": [1]}
     finally:
         agent._consume = orig
+
+
+def test_content_loss_no_false_alarm_from_banc():
+    # Cas réels du banc v0.5 : encodage corrigé, tableau affiché par lots, dates reformatées.
+    from app_improver.measure import content_loss
+    b = {"lines": ["PubliÃ© le 3 mars", "Chaussures 49 â‚¬", "Article rÃ©digÃ© par l'Ã©quipe.",
+                   "2249\tDavid 17\t342.99 €\t3 months ago\ten attente", "3197\tBruno 92\t468.99 €\t4 months ago\tpayée"],
+         "interactive": 4}
+    a = {"lines": ["Publié le 3 mars", "Chaussures", "49 €", "Article rédigé par l'équipe.",
+                   "11\tDavid 3\t12.99 €\til y a 2 mois\ten attente", "8\tBruno 1\t9 €\til y a 1 mois\tpayée"],
+         "interactive": 6}
+    assert content_loss(b, a) == []
