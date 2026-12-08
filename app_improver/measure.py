@@ -321,6 +321,10 @@ def content_loss(before: dict | None, after: dict | None) -> list[str]:
         w = _words(x)
         if w and len(w - after_words) / len(w) >= 0.7:
             lost.append(_fix_mojibake(x))
+    # Un libellé court reformulé (« En savoir plus » → « Découvrir nos services ») est une amélioration,
+    # pas une perte, tant que le nombre de liens et de boutons ne baisse pas.
+    if after["interactive"] >= before["interactive"]:
+        lost = [x for x in lost if len(x.split()) >= 4]
     problems = []
     if lost and (len(lost) / max(1, len(before["lines"])) > 0.15 or len(lost) >= 3):
         shown = "; ".join(f"« {x[:60]} »" for x in lost[:4])

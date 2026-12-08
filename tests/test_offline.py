@@ -161,3 +161,12 @@ def test_seo_page_issues_and_gate():
     assert seo_gate(audit(), audit(robots="noindex"))  # page passée en noindex : bloque
     assert seo_gate(audit(robots="noindex"), audit()) == []  # noindex retiré : amélioration
     assert seo_gate(audit(), audit(broken_links=["http://localhost:4176/x"]))
+
+
+def test_content_loss_reworded_link_ok():
+    from app_improver.measure import content_loss
+    b = {"lines": ["Atelier Lumen", "En savoir plus", "Nous créons des sites rapides"], "interactive": 3}
+    a = {"lines": ["Atelier Lumen", "Découvrir nos services", "Nous créons des sites rapides"], "interactive": 3}
+    assert content_loss(b, a) == []
+    a2 = dict(a, interactive=2)  # un lien en moins : là, on signale
+    assert content_loss(b, a2)

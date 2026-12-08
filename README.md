@@ -153,9 +153,12 @@ désormais le texte visible et les éléments interactifs avant/après ; toute d
 
 Le score SEO de Lighthouse ne regarde qu'une dizaine de points, page par page : il ne voit ni les
 doublons entre pages, ni le sitemap, ni les liens cassés, ni le contenu qui n'existe qu'en JavaScript,
-ni les données structurées devenues inutiles. Sur la boutique de test, il affichait 100 après le
-passage de l'agent alors qu'il restait des problèmes réels (pas de canonical, pas de sitemap).
+ni les données structurées devenues inutiles. Sur la boutique de test, il affiche 100 après le
+passage de l'agent alors que le contrôle d'App Improver trouve encore 3 problèmes importants ou moyens.
 App Improver a donc son propre contrôle SEO, sans IA et reproductible.
+
+**Résultat au banc (Sonnet 5.5)** : site vitrine piégé, 16 problèmes importants ou moyens → 1 ;
+boutique, 13 → 3. Environ 0,27 $ par passage.
 
 **Ce qu'il vérifie**, page par page et pour le site :
 
