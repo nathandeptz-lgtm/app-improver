@@ -232,7 +232,10 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
     elif re.search(r"(?ims)user-agent:\s*\*.*?^\s*disallow:\s*/\s*$", robots):
         site_issues.append({"code": "robots_block_all", "severity": "haute",
                             "detail": "robots.txt bloque tout le site (Disallow: /)"})
-    sm_url = sitemaps[0] if sitemaps else origin + "/sitemap.xml"
+    # robots.txt donne l'URL publique du sitemap (https://mon-site.fr/sitemap.xml) : on la lit sur
+    # l'appli testée, sinon un sitemap bien servi en local passerait pour absent.
+    sm_path = urllib.parse.urlsplit(sitemaps[0]).path if sitemaps else "/sitemap.xml"
+    sm_url = origin + (sm_path or "/sitemap.xml")
     st, sm, _ = _fetch(sm_url)
     if _is_html(sm):
         st, sm = 404, ""
