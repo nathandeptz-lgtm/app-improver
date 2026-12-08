@@ -170,6 +170,14 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
             pg.on("pageerror", lambda e: errors.append(str(e)))
             await pg.goto(page_url(args["page"]), wait_until="networkidle", timeout=60_000)
             png = await pg.screenshot(full_page=bool(args.get("full_page", False)))
+            # Version envoyée au modèle : une page pleine de grosses photos dépasse vite 1 Mo en PNG
+            # (constaté au banc : le run du magazine a planté). JPEG, hauteur plafonnée.
+            shown, mime = png, "image/png"
+            if len(png) > 400_000:
+                h = await pg.evaluate("document.documentElement.scrollHeight") if args.get("full_page") else 900
+                shown = await pg.screenshot(type="jpeg", quality=55, full_page=False,
+                                            clip={"x": 0, "y": 0, "width": width, "height": min(int(h), 4000)})
+                mime = "image/jpeg"
             await browser.close()
         note = "Aucune erreur console." if not errors else "Erreurs console :\n- " + "\n- ".join(errors[:10])
         label = args.get("label", "probe")
@@ -186,7 +194,7 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
                         note += f" Pixels modifiés vs 'before' : {d:.1%}."
                         state.setdefault("visual", {})[f"{args['page']} @{width}px"] = round(d, 4)
         return {"content": [
-            {"type": "image", "data": base64.b64encode(png).decode(), "mimeType": "image/png"},
+            {"type": "image", "data": base64.b64encode(shown).decode(), "mimeType": mime},
             {"type": "text", "text": f"Largeur {width}px. {note}"},
         ]}
 

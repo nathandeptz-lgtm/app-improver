@@ -478,6 +478,7 @@ async def run_agent(
             agents=subagents(devtools_allowed),
             max_turns=cfg.max_turns,
             max_budget_usd=cfg.max_budget_usd,
+            max_buffer_size=32 * 1024 * 1024,  # captures et rapports volumineux (défaut 1 Mo : plantage au banc)
             output_format={"type": "json_schema", "schema": prompts.REPORT_SCHEMA},
             setting_sources=["project"],  # respecte le CLAUDE.md du projet cible s'il existe
         )
