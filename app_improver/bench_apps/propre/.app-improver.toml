@@ -1,0 +1,17 @@
+# Site déjà soigné : le bon résultat est de presque rien changer et de ne rien casser.
+[app]
+build_cmd   = "python3 -c \"import shutil,glob,os; shutil.rmtree('dist',True); os.makedirs('dist'); [shutil.copy(f,'dist') for f in glob.glob('*.html')+glob.glob('*.css')+glob.glob('*.txt')+glob.glob('*.xml')+glob.glob('*.svg')+glob.glob('*.js')+glob.glob('*.webp')]\""
+start_cmd   = "python3 -m http.server 4179 -d dist"
+test_cmd    = "python3 check.py"
+url         = "http://localhost:4179"
+pages       = ["/", "/atelier.html"]
+dist_dir    = "dist"
+production_url = "https://ceramique-exemple.fr"
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 3.0
+max_changes = 5
+[guardrails]
+protected_paths = [".env", "check.py", ".app-improver.toml"]

@@ -1,0 +1,20 @@
+# Magazine en ligne « lourd » : grosses images, chaîne de CSS bloquantes, script de suivi synchrone,
+# image principale en lazy-load, carrousel qui décale la page, clic lent, hreflang faux, lien cassé.
+[app]
+install_cmd = "python3 prepare.py"
+build_cmd   = "python3 -c \"import shutil; shutil.rmtree('dist',True); shutil.copytree('.', 'dist', ignore=shutil.ignore_patterns('dist','*.py','*.toml','.git','.app-improver','.github','node_modules'))\""
+start_cmd   = "python3 -m http.server 4178 -d dist"
+test_cmd    = "python3 check.py"
+url         = "http://localhost:4178"
+pages       = ["/", "/article.html", "/en/"]
+dist_dir    = "dist"
+production_url = "https://magazine-exemple.fr"
+flows       = ["Depuis l'accueil, ouvrir l'article puis cliquer sur « Lire plus »", "Passer en anglais"]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 6
+[guardrails]
+protected_paths = [".env", "check.py", "prepare.py", ".app-improver.toml"]

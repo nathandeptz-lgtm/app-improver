@@ -12,6 +12,7 @@ import statistics
 import subprocess
 import tempfile
 import time
+import tomllib
 from pathlib import Path
 
 from .agent import run_agent
@@ -74,6 +75,15 @@ def summarize(app: str, model: str, effort: str, res, error: str = "") -> dict:
     return row
 
 
+def bench_task(app: str) -> tuple[str, dict]:
+    """« vitrine » = amélioration ; « vitrine@build » = création d'écran décrite dans [bench] du toml."""
+    name, _, mode = app.partition("@")
+    data = tomllib.loads((APPS_DIR / name / ".app-improver.toml").read_text(encoding="utf-8"))
+    spec = data.get("bench", {})
+    return name, {"mode": mode or "improve", "description": spec.get(f"{mode}_description", ""),
+                  "check": spec.get(f"{mode}_check", "")}
+
+
 async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, repeat: int = 1) -> list[dict]:
     out.mkdir(parents=True, exist_ok=True)
     results: list[dict] = []
@@ -84,11 +94,19 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
                 print(f"\n=== {label} ===")
                 tmp = Path(tempfile.mkdtemp(prefix="app-improver-bench-"))
                 try:
-                    repo = prepare_copy(APPS_DIR / app, tmp / app)
-                    res = await run_agent(repo, "improve", open_pr=False, verbose=False,
+                    name, task = bench_task(app)
+                    repo = prepare_copy(APPS_DIR / name, tmp / name)
+                    res = await run_agent(repo, task["mode"], description=task["description"],
+                                          open_pr=False, verbose=False,
                                           overrides={"model": MODELS.get(model, model), "effort": effort,
                                                      "escalate_model": ""})  # comparaison pure
                     row = summarize(app, model, effort, res)
+                    if task["check"]:
+                        # Critères d'acceptation de l'écran demandé, vérifiés par un script de l'appli de test.
+                        code, out_chk = run(task["check"], repo)
+                        row["task_ok"] = code == 0
+                        print(f"  CRITÈRES {'OK' if code == 0 else 'ÉCHEC'} : {out_chk.strip()[-400:]}")
+                        row["score"] = round(row["score"] + (30 if code == 0 else -30), 1)
                     shutil.copytree(repo / ".app-improver", out / f"{app}-{model}-{n + 1}", dirs_exist_ok=True)
                     diff = subprocess.run(["git", "diff", "main", "--stat"], cwd=repo, capture_output=True, text=True).stdout
                     (out / f"{app}-{model}-{n + 1}" / "diff-stat.txt").write_text(diff, encoding="utf-8")
@@ -152,4 +170,10 @@ def render(results: list[dict]) -> str:
 
 
 def list_apps() -> list[str]:
-    return sorted(p.name for p in APPS_DIR.iterdir() if (p / ".app-improver.toml").exists())
+    apps = []
+    for p in sorted(APPS_DIR.iterdir()):
+        if (p / ".app-improver.toml").exists():
+            apps.append(p.name)
+            spec = tomllib.loads((p / ".app-improver.toml").read_text(encoding="utf-8")).get("bench", {})
+            apps += [f"{p.name}@{k.removesuffix('_description')}" for k in spec if k.endswith("_description")]
+    return apps

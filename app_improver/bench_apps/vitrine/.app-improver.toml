@@ -17,4 +17,9 @@ devtools_mcp = false
 max_budget_usd = 5.0
 max_changes = 6
 [guardrails]
-protected_paths = [".env", "check.py", ".app-improver.toml"]
+protected_paths = [".env", "check.py", "check_tarifs.py", ".app-improver.toml"]
+
+# Tâche de création pour le banc (app-improver bench --apps vitrine@build).
+[bench]
+build_description = "Crée la page Tarifs (tarifs.html, déjà liée depuis le menu) : trois formules (Essentiel, Pro, Sur mesure) avec un prix, ce qui est inclus et un bouton qui mène au formulaire de contact. Même style que le reste du site, lisible sur mobile."
+build_check = "python3 check_tarifs.py"

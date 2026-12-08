@@ -1,0 +1,13 @@
+{
+  "name": "catalogue-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "preview": "vite preview --port 4177 --strictPort",
+    "test": "node check.mjs"
+  },
+  "devDependencies": {
+    "vite": "^5.4.11"
+  }
+}

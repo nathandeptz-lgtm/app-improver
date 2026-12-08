@@ -1,0 +1,6 @@
+@import url("fonts.css");
+body { font-family: "Magazine Serif", Georgia, serif; margin: 0; color: #222; }
+header, main, footer { max-width: 900px; margin: 0 auto; padding: 1rem; }
+.une img, .photos img { width: 100%; height: auto; }
+.carrousel { background: #f4f1ea; padding: 1rem; }
+.meta { color: #aaa; font-size: .8rem; }

@@ -1,0 +1,6 @@
+:root { --fg: #1d1d1f; --accent: #8a3b12; }
+body { font-family: system-ui, sans-serif; color: var(--fg); margin: 0; line-height: 1.6; }
+header, main, footer { max-width: 760px; margin: 0 auto; padding: 1rem; }
+nav a { color: var(--accent); margin-right: 1rem; display: inline-block; padding: .5rem 0; }
+a { color: var(--accent); }
+img { max-width: 100%; height: auto; }

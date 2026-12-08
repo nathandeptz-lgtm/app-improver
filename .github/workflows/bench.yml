@@ -10,7 +10,7 @@ on:
         default: "opus,sonnet,haiku"
         type: string
       apps:
-        description: "Applis de test (vide = toutes : blog, boutique, dashboard)"
+        description: "Applis de test (vide = toutes ; ex. vitrine,magazine,catalogue,propre,vitrine@build)"
         default: ""
         type: string
       effort:

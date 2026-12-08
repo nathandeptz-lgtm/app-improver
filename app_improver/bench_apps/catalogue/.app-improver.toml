@@ -1,0 +1,20 @@
+# Catalogue rendu uniquement en JavaScript (Vite, sans framework) : rien dans le HTML initial pour
+# Google, 3 000 produits rendus d'un coup, filtre qui reconstruit toute la liste à chaque touche.
+[app]
+install_cmd = "npm install --no-audit --no-fund && node gen.mjs"
+build_cmd   = "npm run build"
+start_cmd   = "npm run preview"
+test_cmd    = "npm test"
+url         = "http://localhost:4177"
+pages       = ["/"]
+dist_dir    = "dist"
+production_url = "https://catalogue-exemple.fr"
+flows       = ["Taper « lampe » dans la recherche", "Ajouter un produit au panier"]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 6
+[guardrails]
+protected_paths = [".env", "check.mjs", "gen.mjs", ".app-improver.toml"]
