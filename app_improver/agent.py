@@ -381,7 +381,11 @@ async def run_agent(
     if not read_only:
         if git(repo, "status", "--porcelain"):
             raise RuntimeError("Le dépôt a des modifications non commitées. Commite ou stash d'abord.")
-        if mode == "review":
+        if mode == "review" and not open_pr and description:
+            # Revue hors GitHub (banc d'essai) : les commentaires sont fournis directement.
+            branch, feedback = f"{cfg.branch_prefix}/review-local", description
+            git(repo, "checkout", "-b", branch)
+        elif mode == "review":
             if not pr_number:
                 raise RuntimeError("Le mode review demande --pr <numéro>.")
             branch, feedback = github.review_feedback(repo, pr_number)

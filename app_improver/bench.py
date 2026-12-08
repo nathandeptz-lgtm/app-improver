@@ -87,7 +87,7 @@ def bench_task(app: str) -> tuple[str, dict]:
     data = tomllib.loads((APPS_DIR / name / ".app-improver.toml").read_text(encoding="utf-8"))
     spec = data.get("bench", {})
     return name, {"mode": mode or "improve", "description": spec.get(f"{mode}_description", ""),
-                  "check": spec.get(f"{mode}_check", "")}
+                  "check": spec.get(f"{mode}_check", ""), "setup": spec.get(f"{mode}_setup", "")}
 
 
 async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, repeat: int = 1) -> list[dict]:
@@ -102,6 +102,11 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
                 try:
                     name, task = bench_task(app)
                     repo = prepare_copy(APPS_DIR / name, tmp / name)
+                    if task["mode"] == "review" and task.get("setup"):
+                        # Prépare la « PR » à relire : un commit existant sur lequel portent les commentaires.
+                        run(task["setup"], repo)
+                        _git(repo, "-c", "user.name=bench", "-c", "user.email=bench@example.com", "add", "-A")
+                        _git(repo, "-c", "user.name=bench", "-c", "user.email=bench@example.com", "commit", "-qm", "PR à relire")
                     res = await run_agent(repo, task["mode"], description=task["description"],
                                           open_pr=False, verbose=False,
                                           overrides={"model": MODELS.get(model, model), "effort": effort,
