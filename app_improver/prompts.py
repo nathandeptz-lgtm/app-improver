@@ -191,7 +191,12 @@ def build_prompt(cfg: AppConfig, description: str, extra: str = "", images: list
         "états chargement, vide et erreur, le responsive et l'accessibilité. Une fois l'écran en "
         "place, mesure-le (measure_performance + screenshot mobile et desktop) et corrige ce qui "
         "ressort. Si la description est ambiguë, choisis l'interprétation la plus simple et "
-        "note-la dans `follow_ups`."
+        "note-la dans `follow_ups`.\n"
+        "Reste dans le périmètre : ne construis que ce qui est demandé. Les autres améliorations que "
+        "tu remarques (performance, SEO, accessibilité ailleurs dans l'appli) vont dans `follow_ups`, "
+        "pas dans cette PR. Vérifie enfin que les pages existantes ne bougent pas : un nouvel onglet ou "
+        "un nouveau bloc ne doit pas décaler la mise en page au chargement (CLS), ni ralentir les "
+        "interactions existantes (measure_interactions)."
     )
 
 

@@ -139,8 +139,8 @@ tableau de bord React) × 3 modèles. Lancer : workflow « bench » ou `app-impr
 
 - **Sonnet 5.5** : même qualité qu'Opus pour environ 3 fois moins cher. C'est le choix par défaut
   (`model = "auto"`) pour `audit`, `improve` et `review`.
-- **Opus 5.5** : choisi automatiquement pour `build` (créer des écrans). Il sert aussi de **passe de
-  secours** : si une passe ne valide rien alors qu'elle a trouvé des problèmes, ou dépasse `max_minutes`
+- **Opus 5.5** : plus utilisé par défaut, même pour `build` (voir « Création d'écran » plus bas). Il sert
+  de **passe de secours** : si une passe ne valide rien alors qu'elle a trouvé des problèmes, ou dépasse `max_minutes`
   (20 min), l'agent relance une seule fois avec Opus en reprenant les constats déjà faits.
 - **Haiku 5.5** : le moins cher, mais lent et faible sur la perf d'une appli React (78 → 79 au lieu de 100).
   À réserver à `audit` ou aux petits sites statiques.
@@ -219,3 +219,17 @@ interactions = [
 L'agent dispose de l'outil `measure_interactions`, la PR montre chaque interaction avant → après, et
 une interaction plus lente (+20 % et +50 ms) ou qui ne fonctionne plus bloque la PR, y compris en
 mode `guard`.
+
+## Création d'écran : Opus ou Sonnet ? (banc du 8 déc. 2026)
+
+Tâche : ajouter un onglet Statistiques à l'appli React de test, vérifié dans un vrai navigateur
+(chiffre d'affaires, panier moyen, décomptes, pas de débordement sur mobile).
+
+| Modèle | Critères | Régression | Coût | Durée |
+|---|---|---|---|---|
+| Sonnet 5.5 | ✅ | 0 | 0,26 $ | 6 min |
+| Opus 5.5 | ✅ | 1 (décalage de mise en page à l'accueil) | 1,54 $ | 15 min |
+
+Opus est sorti du périmètre (5 commits, dont des optimisations non demandées) et a introduit un
+décalage de mise en page, que le garde-fou a bloqué. Depuis, `model = "auto"` choisit Sonnet pour
+tous les modes, et la consigne de création impose de rester dans le périmètre.

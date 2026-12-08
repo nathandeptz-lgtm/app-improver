@@ -106,7 +106,7 @@ def test_pick_model_and_timeout():
     from app_improver.config import AppConfig
     cfg = AppConfig()
     assert agent.pick_model(cfg, "improve") == "claude-sonnet-5-5"
-    assert agent.pick_model(cfg, "build") == "claude-opus-5-5"
+    assert agent.pick_model(cfg, "build") == "claude-sonnet-5-5"
     cfg.model = "claude-haiku-5-5"
     assert agent.pick_model(cfg, "build") == "claude-haiku-5-5"
 

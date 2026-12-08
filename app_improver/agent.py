@@ -134,7 +134,7 @@ def resolve_pages(cfg: AppConfig, runner: AppRunner) -> None:
         print(f"[app-improver] Pages découvertes : {', '.join(cfg.pages)}")
 
 
-AUTO_MODELS = {"build": "claude-opus-5-5"}
+AUTO_MODELS: dict[str, str] = {}  # banc de déc. 2026 : Sonnet suffit aussi pour build ; Opus en secours
 DEFAULT_MODEL = "claude-sonnet-5-5"
 
 
