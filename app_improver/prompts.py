@@ -144,7 +144,8 @@ def improve_prompt(cfg: AppConfig, focus: str, extra: str = "", selected: list[d
         "perf": "la performance (Core Web Vitals, poids, temps de chargement)",
         "ui": "l'interface et l'accessibilité",
         "seo": "le SEO technique (balises, structure, données structurées) sans dégrader le reste",
-        "both": "la performance puis l'interface",
+        "both": "la performance, l'interface et le SEO technique, en commençant par ce qui a le plus "
+                "d'impact (un site non indexable passe avant un gain de quelques points)",
     }[focus]
     return (
         _context(cfg, extra)

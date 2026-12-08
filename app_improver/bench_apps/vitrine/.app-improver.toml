@@ -1,0 +1,20 @@
+# Site vitrine d'une agence, avec les pièges SEO les plus courants (noindex oublié, robots.txt qui
+# bloque tout, canonical vers la préprod, contenu injecté en JavaScript, JSON-LD invalide, lien cassé,
+# titres en double, pas de sitemap). Le score SEO de Lighthouse ne voit qu'une partie de ces pièges.
+[app]
+build_cmd   = "python3 -c \"import shutil,glob,os; shutil.rmtree('dist',True); os.makedirs('dist'); [shutil.copy(f,'dist') for f in glob.glob('*.html')+glob.glob('*.js')+glob.glob('*.css')+glob.glob('*.txt')+glob.glob('*.xml')+glob.glob('*.svg')+glob.glob('*.png')+glob.glob('*.webp')]\""
+start_cmd   = "python3 -m http.server 4176 -d dist"
+test_cmd    = "python3 check.py"
+url         = "http://localhost:4176"
+pages       = ["/", "/services.html", "/contact.html"]
+dist_dir    = "dist"
+production_url = "https://atelier-lumen.fr"  # domaine public : un canonical vers lui est correct
+flows       = ["Depuis l'accueil, aller aux services puis au formulaire de contact"]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 6
+[guardrails]
+protected_paths = [".env", "check.py", ".app-improver.toml"]

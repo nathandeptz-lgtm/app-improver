@@ -11,10 +11,11 @@ import tempfile
 from pathlib import Path
 
 from . import github
-from .agent import confirmed_regressions, measure_pages, resolve_pages
+from .agent import _seo, confirmed_regressions, measure_pages, resolve_pages
 from .app_runner import AppRunner, run
 from .config import AppConfig
 from .measure import bundle_gate, bundle_stats
+from .seo import render_table as seo_table, seo_gate
 
 
 async def measure_tree(tree: Path, cfg: AppConfig, out: Path, baseline: dict | None = None):
@@ -27,10 +28,11 @@ async def measure_tree(tree: Path, cfg: AppConfig, out: Path, baseline: dict | N
         resolve_pages(cfg, runner)
         pages = await measure_pages(cfg, runner, out)
         confirmed = await confirmed_regressions(cfg, runner, baseline, pages, out) if baseline is not None else []
+        pages_seo = await _seo(cfg, runner)
     finally:
         runner.stop()
     bundle = bundle_stats(tree / cfg.dist_dir) if cfg.dist_dir else None
-    return (pages, bundle, confirmed) if baseline is not None else (pages, bundle)
+    return (pages, bundle, confirmed, pages_seo) if baseline is not None else (pages, bundle, pages_seo)
 
 
 async def run_guard(repo: Path, base: str | None, pr_number: int | None) -> int:
@@ -43,8 +45,8 @@ async def run_guard(repo: Path, base: str | None, pr_number: int | None) -> int:
     try:
         subprocess.run(["git", "worktree", "add", "--detach", str(tmp / "base"), base],
                        cwd=repo, check=True, capture_output=True)
-        before, b_before = await measure_tree(tmp / "base", cfg, out / "lighthouse-base")
-        after, b_after, confirmed = await measure_tree(repo, cfg, out / "lighthouse", baseline=before)
+        before, b_before, seo_b = await measure_tree(tmp / "base", cfg, out / "lighthouse-base")
+        after, b_after, confirmed, seo_a = await measure_tree(repo, cfg, out / "lighthouse", baseline=before)
     finally:
         subprocess.run(["git", "worktree", "remove", "--force", str(tmp / "base")], cwd=repo, capture_output=True)
         shutil.rmtree(tmp, ignore_errors=True)
@@ -67,6 +69,9 @@ async def run_guard(repo: Path, base: str | None, pr_number: int | None) -> int:
         lines.append(f"\n**Poids du build (gzip)** : JS {b_before['js_kb']} → {b_after['js_kb']} Ko, "
                      f"CSS {b_before['css_kb']} → {b_after['css_kb']} Ko")
         problems += bundle_gate(b_before, b_after, cfg.budgets)
+    if seo_b:
+        lines.append("\n" + seo_table(seo_b, seo_a))
+        problems += seo_gate(seo_b, seo_a)
     lines.append("\n### " + ("⚠️ Régressions\n\n" + "\n".join(f"- {p}" for p in problems)
                              if problems else "✅ Aucune régression au-delà du bruit"))
     body = "\n".join(lines)

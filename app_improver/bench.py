@@ -63,6 +63,11 @@ def summarize(app: str, model: str, effort: str, res, error: str = "") -> dict:
         row[f"{k}_gain"] = round(after - before, 1) if before is not None and after is not None else None
     if res.bundle_before and res.bundle_after:
         row["js_kb_before"], row["js_kb_after"] = res.bundle_before["js_kb"], res.bundle_after["js_kb"]
+    if res.seo_before:
+        def imp(a):
+            return a["counts"]["haute"] + a["counts"]["moyenne"]
+        row["seo_issues_before"] = imp(res.seo_before)
+        row["seo_issues_after"] = imp(res.seo_after or res.seo_before)
     gains = [row.get(f"{k}_gain") or 0 for k in ("performance", "accessibility", "best-practices", "seo")]
     # Score global : gain moyen, pénalisé par les régressions et les tests cassés.
     row["score"] = round(sum(gains) / 4 - 10 * row["regressions"] - (25 if row["checks_ok"] is False else 0), 1)
@@ -109,8 +114,8 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
 
 def render(results: list[dict]) -> str:
     lines = ["# Banc d'essai App Improver\n",
-             "| Appli | Modèle | Perf | Accessibilité | Bonnes pratiques | SEO | Commits | Annulés | Régressions | Tests | Coût | Durée | Score |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| Appli | Modèle | Perf | Accessibilité | Bonnes pratiques | SEO | Problèmes SEO | Commits | Annulés | Régressions | Tests | Coût | Durée | Score |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in results:
         if r.get("error"):
             lines.append(f"| {r['app']} | {r['model']} | erreur : {r['error'][:80]} |||||||||||")
@@ -119,7 +124,7 @@ def render(results: list[dict]) -> str:
         def g(k):
             return f"{r.get(k + '_before')} → {r.get(k + '_after')}"
         lines.append(f"| {r['app']} | {r['model']} | {g('performance')} | {g('accessibility')} | {g('best-practices')} | "
-                     f"{g('seo')} | {r['commits']} | {r['reverted']} | {r['regressions']} | "
+                     f"{g('seo')} | {g('seo_issues')} | {r['commits']} | {r['reverted']} | {r['regressions']} | "
                      f"{'✅' if r['checks_ok'] else '❌' if r['checks_ok'] is False else '–'} | "
                      f"{r['cost_usd']:.2f} $ | {r['duration_s']:.0f} s | **{r['score']}** |")
     by_model: dict[str, list[dict]] = {}

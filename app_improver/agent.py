@@ -25,6 +25,7 @@ from claude_agent_sdk import (
 )
 
 from . import github, prompts
+from .seo import render_table as seo_table, seo_audit, seo_gate, summary_for_agent as seo_summary
 from .app_runner import AppRunner, run
 from .config import AppConfig
 from .discover import discover_pages
@@ -77,6 +78,8 @@ class RunResult:
     target_missing: list[str] | None = None
     rounds: int = 1
     models_used: list = field(default_factory=list)
+    seo_before: dict | None = None
+    seo_after: dict | None = None
     field_data: dict | None = None
     duration_s: float = 0.0
     cost_usd: float | None = None
@@ -174,6 +177,16 @@ async def _consume(prompt: str, options: ClaudeAgentOptions, verbose: bool, stat
             state["report"] = report
 
 
+async def _seo(cfg: AppConfig, runner: AppRunner) -> dict | None:
+    if not runner.is_up():
+        return None
+    try:
+        return await seo_audit(cfg.url, cfg.pages, production_url=cfg.production_url)
+    except Exception as e:  # noqa: BLE001
+        print(f"[app-improver] Contrôle SEO impossible : {e}")
+        return None
+
+
 async def measure_pages(cfg: AppConfig, runner: AppRunner, out_dir: Path) -> dict:
     """Mesure indépendante de l'agent, page par page, en mobile, avec un relevé du contenu visible."""
     if not runner.is_up():
@@ -243,6 +256,8 @@ def render_pr_body(r: RunResult, mode: str) -> str:
             )
         spread = max((v.get("variance", {}).get("spread", 0) for v in r.baseline.values()), default=0)
         lines.append(f"\n_Bruit observé entre passes : ±{spread} points de score._\n")
+    if r.seo_before:
+        lines.append(seo_table(r.seo_before, r.seo_after))
     if r.bundle_before:
         a = r.bundle_after or {}
         lines.append(f"**Poids du build (gzip)** : JS {r.bundle_before['js_kb']} → {a.get('js_kb', '–')} Ko, "
@@ -375,6 +390,8 @@ async def run_agent(
         resolve_pages(cfg, runner)
         baseline = await measure_pages(cfg, runner, out_dir / "lighthouse")
         bundle_before = bundle_stats(repo / cfg.dist_dir) if cfg.dist_dir else None
+        seo_before = await _seo(cfg, runner)
+        seo_after = None
         rules_path = repo / cfg.rules_file
         rules = rules_path.read_text(encoding="utf-8")[:8000] if rules_path.exists() else ""
         memory_path = repo / cfg.memory_file
@@ -392,6 +409,10 @@ async def run_agent(
                  for p, m in baseline.items()},
                 ensure_ascii=False, indent=1) if baseline else "",
             describe_field(field_data),
+(f"Domaine public du site : {cfg.production_url} (pour canonical, sitemap, og:url)." if cfg.production_url
+             else "Domaine public du site inconnu : n'invente pas de domaine pour canonical ou sitemap ; "
+                  "signale-le dans follow_ups (réglage production_url)."),
+            "Contrôle SEO technique au départ (outil seo_check) :\n" + seo_summary(seo_before, 25) if seo_before else "",
             f"Poids du build au départ (gzip) : {json.dumps(bundle_before, ensure_ascii=False)}" if bundle_before else "",
             memory,
         ] if x)
@@ -505,6 +526,8 @@ async def run_agent(
             if cfg.dist_dir:
                 bundle_after = bundle_stats(repo / cfg.dist_dir)
                 regressions += bundle_gate(bundle_before, bundle_after, cfg.budgets)
+            seo_after = await _seo(cfg, runner)
+            regressions += seo_gate(seo_before, seo_after)
             # 4. Mémoire : les leçons rejoignent le dépôt via la PR, donc relues par un humain.
             if report.get("lessons"):
                 memory_path.parent.mkdir(parents=True, exist_ok=True)
@@ -523,7 +546,7 @@ async def run_agent(
         report=report, baseline=baseline, final=final, regressions=regressions, checks=checks,
         commits=state.get("commits", []), reverted=state.get("reverted", []),
         visual=state.get("visual", {}), axe=state.get("axe", {}), field_data=field_data, cost_usd=cost,
-        bundle_before=bundle_before, bundle_after=bundle_after,
+        bundle_before=bundle_before, bundle_after=bundle_after, seo_before=seo_before, seo_after=seo_after,
         duration_s=round(_time.time() - t0, 1),
         start_sha=start_sha, target_missing=missing if goal else None, rounds=rounds, models_used=models_used,
         spec=(out_dir / "spec.md").read_text(encoding="utf-8")[:6000] if (mode == "build" and (out_dir / "spec.md").exists()) else "",

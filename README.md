@@ -148,3 +148,32 @@ tableau de bord React) × 3 modèles. Lancer : workflow « bench » ou `app-impr
 Réglage issu du banc : sur la boutique, deux modèles ont fait tomber le JavaScript à 0 Ko. Les scores
 montent, mais c'est le signe qu'un script a pu être retiré au lieu d'être allégé. L'agent compare
 désormais le texte visible et les éléments interactifs avant/après ; toute disparition bloque la PR.
+
+## SEO technique (v0.6)
+
+Le score SEO de Lighthouse ne regarde qu'une dizaine de points : sur l'appli de test « vitrine », il
+reste à 100 alors que le site est **entièrement invisible pour Google** (robots.txt qui bloque tout,
+page de services en noindex). App Improver a donc son propre contrôle SEO, sans IA et reproductible.
+
+**Ce qu'il vérifie**, page par page et pour le site :
+
+- indexation : réponse HTTP, `noindex` (balise ou en-tête), robots.txt, `meta viewport` ;
+- rendu sans JavaScript : titre et h1 présents dans le HTML initial ;
+- canonical (absent, vers une autre page, vers un autre domaine que `production_url`) ;
+- titre, description, h1, `lang`, doublons de titres et de descriptions entre pages ;
+- données structurées JSON-LD : validité, champs requis (Product, Article), et types qui ne donnent
+  plus de résultat enrichi chez Google (FAQPage, HowTo…) ;
+- liens internes cassés, liens non explorables (`onclick`), textes de lien vagues ;
+- sitemap.xml (présent, lisible, complet), Open Graph, hreflang, images sans `alt`.
+
+**Où il sert :**
+
+- l'agent l'utilise (`seo_check`) et reçoit le bilan de départ dans ses consignes ;
+- chaque PR affiche les problèmes SEO avant → après, avec la liste des corrigés et des restants ;
+- **la PR est bloquée** si elle introduit un problème grave : page passée en noindex, titre perdu,
+  lien cassé, robots.txt qui bloque tout, JSON-LD invalide, canonical vers un autre domaine, contenu
+  qui ne s'affiche plus qu'en JavaScript ;
+- le mode `guard` (sans IA) fait la même comparaison sur toute PR, même écrite à la main.
+
+Renseigne `production_url` dans `[app]` : c'est le domaine que l'agent utilise pour les canonical et le
+sitemap, et un canonical vers lui n'est pas une erreur quand on teste en local.

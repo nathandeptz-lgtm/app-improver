@@ -14,9 +14,10 @@ from claude_agent_sdk import create_sdk_mcp_server, tool
 from .app_runner import AppRunner, run
 from .config import AppConfig
 from .measure import bundle_stats, lighthouse
+from .seo import seo_audit, summary_for_agent
 
 SERVER_NAME = "improver"
-READ_ONLY_BASENAMES = ("measure_performance", "screenshot", "check_accessibility", "bundle_report",
+READ_ONLY_BASENAMES = ("measure_performance", "screenshot", "check_accessibility", "bundle_report", "seo_check",
                        "design_profile", "run_checks")
 TOOL_BASENAMES = READ_ONLY_BASENAMES + ("restart_app", "commit_change", "undo_last_change")
 TOOL_NAMES = [f"mcp__{SERVER_NAME}__{n}" for n in TOOL_BASENAMES]
@@ -311,6 +312,25 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         return _text(f"Commit {sha} créé.")
 
     @tool(
+        "seo_check",
+        "Contrôle SEO technique sans IA, page par page et pour le site : titre, description, h1, "
+        "canonical, noindex, rendu sans JavaScript, données structurées (validité, types qui ne donnent "
+        "plus de résultat enrichi), Open Graph, hreflang, liens cassés ou non explorables, robots.txt, "
+        "sitemap, doublons. Rapide : à relancer après chaque correctif SEO. C'est ce contrôle qui juge la PR.",
+        {"type": "object", "properties": {"pages": {"type": "array", "items": {"type": "string"},
+                                                    "description": "Par défaut, toutes les pages suivies"}}},
+    )
+    async def seo_check(args):
+        if not runner.is_up():
+            return _err(f"L'appli ne répond pas sur {cfg.url}. Appelle restart_app d'abord.")
+        try:
+            audit = await seo_audit(cfg.url, args.get("pages") or cfg.pages, production_url=cfg.production_url)
+        except Exception as e:  # noqa: BLE001
+            return _err(f"Contrôle SEO impossible : {e}")
+        state["seo_last"] = audit["counts"]
+        return _text(summary_for_agent(audit))
+
+    @tool(
         "undo_last_change",
         "Annule les modifications non enregistrées (si dirty=true) ou, sinon, le dernier commit créé "
         "par commit_change. À utiliser quand une piste n'apporte rien ou casse quelque chose.",
@@ -329,7 +349,7 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         state.setdefault("reverted", []).append(last)
         return _text(f"Commit {last['sha']} ({last['message']}) annulé.")
 
-    return [measure_performance, screenshot, check_accessibility, bundle_report, design_profile, run_checks,
+    return [measure_performance, screenshot, check_accessibility, bundle_report, seo_check, design_profile, run_checks,
             restart_app, commit_change, undo_last_change]
 
 

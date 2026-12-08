@@ -1,10 +1,36 @@
 # Guide SEO technique
 
-- Un `<title>` unique (50-60 car.) et une `meta description` (≤ 160 car.) par page.
-- `h1` unique qui décrit la page ; contenu principal rendu côté serveur (pas seulement en JS).
-- `<link rel="canonical">`, `robots` cohérent, `sitemap.xml` à jour, pas de pages utiles en `noindex`.
-- Liens en `<a href>` réels (pas de `onClick` seul), textes de lien explicites.
-- Données structurées JSON-LD adaptées (Organization, Product, Article, BreadcrumbList), valides.
-- Open Graph / Twitter Cards pour le partage.
-- `hreflang` si plusieurs langues. Images avec `alt` et noms de fichiers parlants.
-- Les Core Web Vitals comptent : voir le guide performance.
+Commence par l'outil `seo_check` : c'est lui qui juge la PR, pas le score SEO de Lighthouse (une
+dizaine d'audits seulement, souvent à 100 alors que le site a de vrais problèmes). Relance-le après
+chaque correctif.
+
+## Ordre de priorité
+1. **Indexable** : réponse 200, pas de `noindex` sur une page utile (balise ou en-tête `X-Robots-Tag`),
+   robots.txt qui ne bloque pas le site, `meta viewport` (Google indexe la version mobile).
+2. **Compréhensible sans JavaScript** : titre, h1 et contenu principal présents dans le HTML initial.
+   Une appli 100 % rendue côté client est la cause la plus fréquente de pages mal indexées : propose
+   le pré-rendu ou le rendu serveur si la stack le permet (Next, Nuxt, Astro, Vite SSG), sinon signale-le.
+3. **Une page = une URL** : `<link rel="canonical">` absolu vers elle-même (jamais vers un autre domaine
+   par erreur), pas de doublons de titre ou de description entre pages.
+4. **Balises** : `<title>` unique de 10 à 65 caractères qui décrit la page ; `meta description` de 50 à
+   160 caractères, écrite pour donner envie de cliquer ; un seul `h1` ; `<html lang>`.
+5. **Liens explorables** : de vrais `<a href>` (pas de `onclick` sur un `div`), textes explicites (pas
+   « en savoir plus »), aucun lien interne cassé.
+6. **Sitemap et robots.txt** : `sitemap.xml` à jour qui liste les pages utiles, déclaré dans robots.txt.
+7. **Données structurées** JSON-LD valides et fidèles au contenu visible : Organization, WebSite,
+   BreadcrumbList, Product (avec `offers`), Article/BlogPosting (avec `headline`, `datePublished`),
+   LocalBusiness, Event, Recipe, VideoObject.
+   **N'ajoute pas** de FAQPage ni de HowTo pour gagner des résultats enrichis : Google ne les affiche
+   plus (ni ClaimReview, EstimatedSalary, LearningVideo, SpecialAnnouncement, VehicleListing, Course
+   Info, Book Actions). Les laisser n'est pas une faute ; en ajouter est du travail perdu.
+8. **Partage** : `og:title`, `og:description`, `og:image` (1200×630), `twitter:card`.
+9. **International** : `hreflang` avec des codes valides (`fr`, `fr-CA`, `x-default`), URL absolues,
+   réciproques entre les versions.
+10. **Images** : `alt` utile, `width`/`height`, formats modernes, noms de fichiers parlants.
+11. Les **Core Web Vitals** (LCP, INP, CLS) comptent aussi : voir le guide performance.
+
+## À ne jamais faire
+- Bourrer de mots-clés, cacher du texte, créer des pages quasi identiques pour des variantes de mots-clés.
+- Changer une URL existante sans redirection 301.
+- Inventer des avis, notes ou prix dans les données structurées : elles doivent refléter la page.
+- Retirer du contenu visible pour « alléger » la page.

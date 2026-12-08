@@ -132,3 +132,32 @@ def test_content_loss_no_false_alarm_from_banc():
                    "11\tDavid 3\t12.99 €\til y a 2 mois\ten attente", "8\tBruno 1\t9 €\til y a 1 mois\tpayée"],
          "interactive": 6}
     assert content_loss(b, a) == []
+
+
+def _seo_page(**kw):
+    p = {"status": 200, "title": "Atelier Lumen, studio web à Lyon", "description": "x" * 120, "robots": None,
+         "canonical": "http://localhost:4176/services.html", "lang": "fr", "viewport": True, "h1": ["Services"],
+         "og_title": "a", "og_image": "b", "hreflang": [], "jsonld_types": [], "jsonld_errors": [], "img_no_alt": 0,
+         "fake_links": 0, "vague_links": 0, "broken_links": [], "words": 300, "raw_title_ok": True, "raw_h1_ok": True}
+    p.update(kw)
+    return p
+
+
+def test_seo_page_issues_and_gate():
+    from app_improver.seo import counts, page_issues, seo_gate
+    url = "http://localhost:4176/services.html"
+    assert page_issues(_seo_page(), url, "http://localhost:4176") == []
+    # Canonical vers le domaine de production : normal en local.
+    ok = _seo_page(canonical="https://atelier-lumen.fr/services.html")
+    assert page_issues(ok, url, "", ("atelier-lumen.fr",)) == []
+    assert page_issues(ok, url, "")[0]["code"] == "canonical_other_host"
+    codes = {i["code"] for i in page_issues(_seo_page(robots="noindex", jsonld_types=["FAQPage"]), url, "")}
+    assert {"noindex", "jsonld_no_rich_result"} <= codes
+
+    def audit(**kw):
+        a = {"pages": {"/s": {"issues": page_issues(_seo_page(**kw), url, "")}}, "site": {"issues": []}}
+        a["counts"] = counts(a)
+        return a
+    assert seo_gate(audit(), audit(robots="noindex"))  # page passée en noindex : bloque
+    assert seo_gate(audit(robots="noindex"), audit()) == []  # noindex retiré : amélioration
+    assert seo_gate(audit(), audit(broken_links=["http://localhost:4176/x"]))

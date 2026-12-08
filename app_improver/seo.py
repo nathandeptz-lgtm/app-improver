@@ -1,0 +1,327 @@
+"""Contrôle SEO technique, sans IA et reproductible.
+
+Lighthouse ne donne qu'un score SEO grossier (une dizaine d'audits, souvent 100 alors que le site a de
+vrais problèmes). Ici on vérifie ce qui compte vraiment pour l'indexation, page par page et pour le site :
+balises, canonical, noindex, rendu sans JavaScript, données structurées, liens cassés, robots.txt,
+sitemap, doublons. Le résultat sert à l'agent (outil seo_check), au rapport de PR et au garde-fou :
+une modification qui met une page en noindex, perd un titre ou casse des liens bloque la PR.
+"""
+from __future__ import annotations
+
+import json
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+# Types de données structurées qui ne donnent plus de résultat enrichi chez Google (annonces Search
+# Central de juin et novembre 2025, fin des FAQ en 2026). Les garder n'est pas une erreur ; en ajouter
+# pour « gagner du SEO » est du travail perdu.
+NO_RICH_RESULT = {"FAQPage", "HowTo", "ClaimReview", "EstimatedSalary", "LearningVideo", "SpecialAnnouncement",
+                  "VehicleListing", "Course", "Book", "PracticeProblem", "NutritionInformation"}
+
+PAGE_JS = """
+() => {
+  const q = s => document.querySelector(s);
+  const all = s => [...document.querySelectorAll(s)];
+  const meta = n => (q(`meta[name="${n}" i]`) || {}).content || null;
+  const og = p => (q(`meta[property="${p}"]`) || {}).content || null;
+  const ld = all('script[type="application/ld+json"]').map(s => s.textContent);
+  const links = all('a[href]').map(a => a.href).filter(h => h.startsWith(location.origin));
+  return {
+    title: document.title || null,
+    description: meta('description'),
+    robots: [meta('robots'), meta('googlebot')].filter(Boolean).join(',') || null,
+    canonical: (q('link[rel="canonical"]') || {}).href || null,
+    lang: document.documentElement.getAttribute('lang'),
+    viewport: !!q('meta[name="viewport"]'),
+    h1: all('h1').map(h => h.innerText.trim()).filter(Boolean),
+    og_title: og('og:title'), og_image: og('og:image'),
+    hreflang: all('link[rel="alternate"][hreflang]').map(l => [l.hreflang, l.href]),
+    jsonld: ld,
+    img_no_alt: all('img').filter(i => !i.hasAttribute('alt')).length,
+    fake_links: all('[onclick]:not(a):not(button)').length + all('a:not([href])').length,
+    vague_links: all('a[href]').filter(a => /^(ici|cliquez ici|en savoir plus|lire la suite|click here|read more|here|more)$/i.test(a.innerText.trim())).length,
+    links: [...new Set(links)].slice(0, 200),
+    words: document.body ? document.body.innerText.split(/\\s+/).filter(Boolean).length : 0,
+  };
+}
+"""
+
+
+def _fetch(url: str, timeout: int = 15) -> tuple[int, str, dict]:
+    req = urllib.request.Request(url, headers={"User-Agent": "app-improver-seo/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (URL de l'appli locale)
+            return r.status, r.read(2_000_000).decode("utf-8", "replace"), dict(r.headers)
+    except urllib.error.HTTPError as e:
+        return e.code, "", dict(e.headers or {})
+    except Exception:  # noqa: BLE001
+        return 0, "", {}
+
+
+def _raw_has(html: str, text: str | None) -> bool:
+    if not text:
+        return True
+    plain = re.sub(r"<[^>]+>", " ", html)
+    plain = re.sub(r"\s+", " ", plain)
+    return text.strip()[:40].lower() in plain.lower()
+
+
+def _jsonld(blocks: list[str]) -> tuple[list[str], list[str]]:
+    types, errors = [], []
+    for b in blocks:
+        try:
+            data = json.loads(b)
+        except json.JSONDecodeError as e:
+            errors.append(f"JSON-LD illisible ({e.msg})")
+            continue
+        items = data if isinstance(data, list) else data.get("@graph", [data]) if isinstance(data, dict) else []
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            t = it.get("@type")
+            for x in (t if isinstance(t, list) else [t]):
+                if x:
+                    types.append(str(x))
+            if "@context" not in it and "@context" not in (data if isinstance(data, dict) else {}):
+                errors.append(f"{t} : @context manquant")
+            if t == "Product" and not any(k in it for k in ("offers", "review", "aggregateRating")):
+                errors.append("Product : il faut offers, review ou aggregateRating")
+            if t in ("Article", "NewsArticle", "BlogPosting") and "headline" not in it:
+                errors.append(f"{t} : headline manquant")
+    return types, errors
+
+
+def page_issues(p: dict, page_url: str, origin: str, extra_hosts: tuple = ()) -> list[dict]:
+    """Problèmes d'une page. Chaque problème : {code, severity (haute|moyenne|basse), detail}."""
+    out = []
+
+    def add(code, sev, detail):
+        out.append({"code": code, "severity": sev, "detail": detail})
+
+    if p["status"] >= 400 or p["status"] == 0:
+        add("status", "haute", f"réponse HTTP {p['status'] or 'aucune'}")
+        return out
+    if p.get("robots") and "noindex" in p["robots"].lower():
+        add("noindex", "haute", "page en noindex : absente de Google")
+    if p.get("x_robots") and "noindex" in p["x_robots"].lower():
+        add("noindex", "haute", "en-tête X-Robots-Tag noindex")
+    t = p.get("title")
+    if not t:
+        add("title_missing", "haute", "pas de <title>")
+    elif not 10 <= len(t) <= 65:
+        add("title_length", "basse", f"titre de {len(t)} caractères (viser 10 à 65)")
+    d = p.get("description")
+    if not d:
+        add("description_missing", "moyenne", "pas de meta description")
+    elif not 50 <= len(d) <= 165:
+        add("description_length", "basse", f"description de {len(d)} caractères (viser 50 à 160)")
+    if len(p["h1"]) == 0:
+        add("h1_missing", "moyenne", "pas de h1")
+    elif len(p["h1"]) > 1:
+        add("h1_multiple", "basse", f"{len(p['h1'])} h1")
+    c = p.get("canonical")
+    if not c:
+        add("canonical_missing", "moyenne", "pas de link rel=canonical")
+    else:
+        cu, pu = urllib.parse.urlsplit(c), urllib.parse.urlsplit(page_url)
+        if cu.netloc != pu.netloc and cu.netloc not in extra_hosts:
+            add("canonical_other_host", "haute", f"canonical vers un autre domaine : {c}")
+        elif cu.path.rstrip("/") != pu.path.rstrip("/"):
+            add("canonical_other_page", "moyenne", f"canonical vers une autre page : {cu.path}")
+    if not p.get("lang"):
+        add("lang_missing", "moyenne", "pas d'attribut lang sur <html>")
+    if not p.get("viewport"):
+        add("viewport_missing", "haute", "pas de meta viewport (indexation mobile)")
+    if not p.get("raw_title_ok", True):
+        add("title_js_only", "moyenne", "titre absent du HTML initial (ajouté en JavaScript)")
+    if not p.get("raw_h1_ok", True):
+        add("content_js_only", "moyenne", "h1 absent du HTML initial : le contenu dépend du JavaScript")
+    if p.get("words", 0) < 80:
+        add("thin_content", "basse", f"contenu très court ({p.get('words', 0)} mots)")
+    if not p.get("og_title") or not p.get("og_image"):
+        add("open_graph", "basse", "og:title ou og:image manquant (aperçu de partage)")
+    for e in p.get("jsonld_errors", []):
+        add("jsonld_invalid", "moyenne", e)
+    for x in p.get("jsonld_types", []):
+        if x in NO_RICH_RESULT:
+            add("jsonld_no_rich_result", "basse", f"{x} ne donne plus de résultat enrichi chez Google")
+    for lang, href in p.get("hreflang", []):
+        if not re.fullmatch(r"(x-default|[a-z]{2,3}(-[A-Za-z]{2}|-[0-9]{3})?)", lang):
+            add("hreflang_invalid", "moyenne", f"hreflang « {lang} » invalide")
+        if not href.startswith("http"):
+            add("hreflang_relative", "moyenne", f"hreflang {lang} : URL relative")
+    if p.get("img_no_alt"):
+        add("img_alt", "basse", f"{p['img_no_alt']} image(s) sans attribut alt")
+    if p.get("fake_links"):
+        add("fake_links", "moyenne", f"{p['fake_links']} lien(s) non explorables (onclick ou <a> sans href)")
+    if p.get("vague_links"):
+        add("vague_links", "basse", f"{p['vague_links']} lien(s) au texte vague (« en savoir plus »…)")
+    for u in p.get("broken_links", []):
+        add("broken_link", "haute", f"lien cassé : {urllib.parse.urlsplit(u).path}")
+    return out
+
+
+async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, production_url: str = "") -> dict:
+    """Audit SEO du site : {pages: {page: {..., issues}}, site: {..., issues}, counts}.
+
+    production_url : domaine public du site. Un canonical vers lui est normal même quand on teste en local.
+    """
+    prod_host = urllib.parse.urlsplit(production_url).netloc if production_url else ""
+    extra_hosts = (prod_host, "www." + prod_host.removeprefix("www."), prod_host.removeprefix("www.")) if prod_host else ()
+    from playwright.async_api import async_playwright
+
+    base = base_url.rstrip("/")
+    origin = "{0.scheme}://{0.netloc}".format(urllib.parse.urlsplit(base))
+    result: dict = {"pages": {}, "site": {}}
+    link_status: dict[str, int] = {}
+    async with async_playwright() as pw:
+        try:
+            browser = await pw.chromium.launch()
+        except Exception:  # noqa: BLE001
+            browser = await pw.chromium.launch(channel="chrome")
+        try:
+            pg = await browser.new_page(viewport={"width": 412, "height": 900},
+                                        user_agent="Mozilla/5.0 (Linux; Android 10) app-improver-seo")
+            for page in pages:
+                url = base + "/" + page.lstrip("/")
+                status, raw, headers = _fetch(url)
+                info: dict = {"status": status}
+                if status and status < 400:
+                    try:
+                        await pg.goto(url, wait_until="networkidle", timeout=45_000)
+                        info.update(await pg.evaluate(PAGE_JS))
+                    except Exception as e:  # noqa: BLE001
+                        info["status"] = 0
+                        info["error"] = str(e)[:200]
+                info["x_robots"] = next((v for k, v in headers.items() if k.lower() == "x-robots-tag"), None)
+                if "title" in info:
+                    info["raw_title_ok"] = bool(re.search(r"<title[^>]*>\s*\S", raw, re.I))
+                    info["raw_h1_ok"] = _raw_has(raw, info["h1"][0]) if info["h1"] else True
+                    info["jsonld_types"], info["jsonld_errors"] = _jsonld(info.pop("jsonld", []))
+                result["pages"][page] = info
+        finally:
+            await browser.close()
+
+    # Liens internes : chaque URL vérifiée une seule fois, plafonnée pour rester rapide.
+    for page, info in result["pages"].items():
+        broken = []
+        for link in info.pop("links", []):
+            link = link.split("#")[0]
+            if not link or link.startswith(("mailto:", "tel:")):
+                continue
+            if link not in link_status:
+                if len(link_status) >= check_links:
+                    continue
+                link_status[link] = _fetch(link, timeout=10)[0]
+            if link_status[link] >= 400 or link_status[link] == 0:
+                broken.append(link)
+        info["broken_links"] = broken
+        info["issues"] = page_issues(info, base + "/" + page.lstrip("/"), origin, extra_hosts)
+
+    # Site : robots.txt, sitemap, doublons.
+    site_issues = []
+    st, robots, _ = _fetch(origin + "/robots.txt")
+    sitemaps = re.findall(r"(?im)^\s*sitemap:\s*(\S+)", robots) if st == 200 else []
+    if st != 200:
+        site_issues.append({"code": "robots_missing", "severity": "basse", "detail": "pas de robots.txt"})
+    elif re.search(r"(?ims)user-agent:\s*\*.*?^\s*disallow:\s*/\s*$", robots):
+        site_issues.append({"code": "robots_block_all", "severity": "haute",
+                            "detail": "robots.txt bloque tout le site (Disallow: /)"})
+    sm_url = sitemaps[0] if sitemaps else origin + "/sitemap.xml"
+    st, sm, _ = _fetch(sm_url)
+    in_sitemap: set[str] = set()
+    if st == 200 and sm.strip():
+        try:
+            root = ET.fromstring(sm)
+            in_sitemap = {urllib.parse.urlsplit(e.text.strip()).path.rstrip("/") or "/"
+                          for e in root.iter() if e.tag.endswith("loc") and e.text}
+        except ET.ParseError:
+            site_issues.append({"code": "sitemap_invalid", "severity": "moyenne", "detail": "sitemap.xml illisible"})
+        missing = [p for p in result["pages"] if "/:" not in p
+                   and (urllib.parse.urlsplit(p).path.rstrip("/") or "/") not in in_sitemap]
+        if in_sitemap and missing:
+            site_issues.append({"code": "sitemap_incomplete", "severity": "basse",
+                                "detail": "pages absentes du sitemap : " + ", ".join(missing[:5])})
+    else:
+        site_issues.append({"code": "sitemap_missing", "severity": "moyenne", "detail": "pas de sitemap.xml"})
+    for key, label in (("title", "titre"), ("description", "description")):
+        seen: dict[str, list[str]] = {}
+        for page, info in result["pages"].items():
+            if info.get(key):
+                seen.setdefault(info[key].strip().lower(), []).append(page)
+        for v, ps in seen.items():
+            if len(ps) > 1:
+                site_issues.append({"code": f"duplicate_{key}", "severity": "moyenne",
+                                    "detail": f"même {label} sur {', '.join(ps[:4])}"})
+    result["site"] = {"robots_ok": st == 200, "sitemap_urls": len(in_sitemap), "issues": site_issues}
+    result["counts"] = counts(result)
+    return result
+
+
+def all_issues(audit: dict | None) -> list[tuple[str, dict]]:
+    if not audit:
+        return []
+    out = [(page, i) for page, info in audit["pages"].items() for i in info.get("issues", [])]
+    return out + [("site", i) for i in audit["site"].get("issues", [])]
+
+
+def counts(audit: dict) -> dict:
+    c = {"haute": 0, "moyenne": 0, "basse": 0}
+    for _, i in all_issues(audit):
+        c[i["severity"]] += 1
+    return c
+
+
+# Problèmes qu'une PR ne doit jamais introduire.
+BLOCKING = {"status", "noindex", "title_missing", "canonical_other_host", "viewport_missing", "broken_link",
+            "robots_block_all", "jsonld_invalid", "content_js_only", "sitemap_invalid"}
+
+
+def seo_gate(before: dict | None, after: dict | None) -> list[str]:
+    """Régressions SEO : problème bloquant nouveau, ou plus de problèmes importants qu'avant."""
+    if not before or not after:
+        return []
+    had = {(p, i["code"], i["detail"]) for p, i in all_issues(before)}
+    had_codes = {(p, i["code"]) for p, i in all_issues(before)}
+    out = []
+    for p, i in all_issues(after):
+        if i["code"] in BLOCKING and (p, i["code"]) not in had_codes or \
+                i["code"] == "broken_link" and (p, i["code"], i["detail"]) not in had:
+            out.append(f"SEO `{p}` : {i['detail']}")
+    b, a = before.get("counts", {}), after.get("counts", {})
+    if a.get("haute", 0) + a.get("moyenne", 0) > b.get("haute", 0) + b.get("moyenne", 0) and not out:
+        out.append(f"SEO : problèmes importants {b.get('haute', 0) + b.get('moyenne', 0)} → "
+                   f"{a.get('haute', 0) + a.get('moyenne', 0)}")
+    return out
+
+
+def summary_for_agent(audit: dict, limit: int = 40) -> str:
+    lines = [f"Problèmes : {audit['counts']['haute']} importants, {audit['counts']['moyenne']} moyens, "
+             f"{audit['counts']['basse']} mineurs."]
+    order = {"haute": 0, "moyenne": 1, "basse": 2}
+    for page, i in sorted(all_issues(audit), key=lambda x: order[x[1]["severity"]])[:limit]:
+        lines.append(f"- [{i['severity']}] {page} · {i['code']} : {i['detail']}")
+    return "\n".join(lines)
+
+
+def render_table(before: dict | None, after: dict | None) -> str:
+    """Section de PR : problèmes SEO avant → après."""
+    if not before:
+        return ""
+    b, a = before["counts"], (after or before)["counts"]
+    lines = ["**SEO technique (contrôle indépendant)** : problèmes importants "
+             f"{b['haute']} → {a['haute']}, moyens {b['moyenne']} → {a['moyenne']}, mineurs {b['basse']} → {a['basse']}\n"]
+    if after:
+        fixed = {(p, i["code"], i["detail"]) for p, i in all_issues(before)} - \
+                {(p, i["code"], i["detail"]) for p, i in all_issues(after)}
+        if fixed:
+            lines.append("<details><summary>Corrigés</summary>\n\n" + "\n".join(
+                f"- `{p}` {d}" for p, _, d in sorted(fixed)[:30]) + "\n</details>\n")
+        left = [(p, i) for p, i in all_issues(after) if i["severity"] != "basse"]
+        if left:
+            lines.append("<details><summary>Restants</summary>\n\n" + "\n".join(
+                f"- `{p}` {i['detail']}" for p, i in left[:30]) + "\n</details>\n")
+    return "\n".join(lines)

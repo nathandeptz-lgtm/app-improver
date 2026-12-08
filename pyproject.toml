@@ -1,6 +1,6 @@
 [project]
 name = "app-improver"
-version = "0.5.0"
+version = "0.6.0"
 description = "Agent IA qui audite et améliore les performances et l'interface d'une application web, puis ouvre des PR."
 requires-python = ">=3.11"
 dependencies = [
