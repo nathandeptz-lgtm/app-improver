@@ -182,3 +182,21 @@ boutique, 13 → 3. Environ 0,27 $ par passage.
 
 Renseigne `production_url` dans `[app]` : c'est le domaine que l'agent utilise pour les canonical et le
 sitemap, et un canonical vers lui n'est pas une erreur quand on teste en local.
+
+## Amélioration continue (8 déc. 2026)
+
+Trois cycles « banc réel → corrections → banc » avec Sonnet 5.5 sur les 4 applis de test :
+
+| Cycle | Score moyen | Régressions | Problèmes SEO restants (4 applis) | Coût du banc |
+|---|---|---|---|---|
+| 1 | 17,7 | 1 (fausse alerte) | 10 | 1,33 $ |
+| 2 | 19,6 | 0 | 3 | 1,07 $ |
+| 3 | **20,6** | **0** | **0** | 1,05 $ |
+
+Au cycle 3, les 4 applis finissent à 100 en performance, accessibilité et SEO, sans test cassé, pour
+0,26 $ en moyenne par passage. Corrections faites entre les cycles : contrôle SEO plus juste sur les
+applis monopages et pour les sitemaps déclarés dans robots.txt (un bug trouvé grâce à l'agent lui-même),
+un h1 ajouté en JavaScript n'est plus compté comme une régression, et l'agent remesure avant de conclure.
+
+Le banc est désormais saturé : pour progresser encore, il faut des applis de test plus difficiles ou
+une vraie appli.
