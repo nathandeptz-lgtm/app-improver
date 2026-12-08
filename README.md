@@ -151,9 +151,11 @@ désormais le texte visible et les éléments interactifs avant/après ; toute d
 
 ## SEO technique (v0.6)
 
-Le score SEO de Lighthouse ne regarde qu'une dizaine de points : sur l'appli de test « vitrine », il
-reste à 100 alors que le site est **entièrement invisible pour Google** (robots.txt qui bloque tout,
-page de services en noindex). App Improver a donc son propre contrôle SEO, sans IA et reproductible.
+Le score SEO de Lighthouse ne regarde qu'une dizaine de points, page par page : il ne voit ni les
+doublons entre pages, ni le sitemap, ni les liens cassés, ni le contenu qui n'existe qu'en JavaScript,
+ni les données structurées devenues inutiles. Sur la boutique de test, il affichait 100 après le
+passage de l'agent alors qu'il restait des problèmes réels (pas de canonical, pas de sitemap).
+App Improver a donc son propre contrôle SEO, sans IA et reproductible.
 
 **Ce qu'il vérifie**, page par page et pour le site :
 
