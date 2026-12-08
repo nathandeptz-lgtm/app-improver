@@ -52,6 +52,9 @@ Règles strictes
   undo_last_change. L'outil ouvre la PR.
 - Ne touche pas aux secrets, fichiers .env, workflows CI, ni aux fichiers protégés.
 - Ne supprime pas de tests et ne les désactive pas pour les faire passer.
+- Ne supprime jamais une fonctionnalité ou un contenu visible (bannière, script métier, section,
+  bouton) pour gagner des points : optimise-le (différer, alléger, charger plus tard). Le texte
+  visible et les éléments interactifs sont comparés avant/après ; toute disparition bloque la PR.
 - Si tu ne peux pas mesurer (appli qui ne démarre pas, Lighthouse absent), dis-le et appuie-toi
   sur l'analyse du code, en le signalant clairement dans le rapport.
 """

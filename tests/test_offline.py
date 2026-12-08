@@ -88,3 +88,13 @@ def test_detect_stack(tmp_path):
     from app_improver.agent import detect_stack
     (tmp_path / "package.json").write_text(json.dumps({"dependencies": {"next": "15", "react": "19"}}))
     assert "Next.js" in detect_stack(tmp_path) and "React" in detect_stack(tmp_path)
+
+
+def test_content_loss():
+    from app_improver.measure import content_loss
+    b = {"lines": ["Bannière promo -20 %", "Total : 12 articles", "Ajouter au panier", "Contact"], "interactive": 5}
+    same = {"lines": ["Bannière promo -30 %", "Total : 14 articles", "Ajouter au panier", "Contact"], "interactive": 5}
+    assert content_loss(b, same) == []  # seuls des nombres ont changé
+    lost = {"lines": ["Contact"], "interactive": 3}
+    probs = content_loss(b, lost)
+    assert len(probs) == 2 and "disparu" in probs[0]

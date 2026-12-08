@@ -123,3 +123,26 @@ tests/           tests hors ligne (python -m pytest tests/)
 examples/        configuration d'exemple
 .github/workflows/app-improver.yml
 ```
+
+## Quel modèle choisir ? (banc d'essai réel, déc. 2026)
+
+9 essais réels sur GitHub Actions : 3 applis de test aux défauts connus (boutique statique, blog,
+tableau de bord React) × 3 modèles. Lancer : workflow « bench » ou `app-improver bench`.
+
+| Modèle | Score moyen | Gain perf | Gain accessibilité | Coût moyen par essai |
+|---|---|---|---|---|
+| Opus 5.5 | 22,6 | +25,0 | +39,0 | 0,95 $ |
+| **Sonnet 5.5** | **22,6** | **+25,2** | **+39,0** | **0,29 $** |
+| Haiku 5.5 | 17,5 | +21,0 | +35,5 | 0,10 $ |
+
+0 régression et 0 test cassé sur les 9 essais.
+
+- **Sonnet 5.5** : même qualité qu'Opus pour environ 3 fois moins cher. Bon choix pour `improve` et les passages hebdomadaires :
+  `model = "claude-sonnet-5-5"` dans `[agent]`.
+- **Opus 5.5** (par défaut) : à garder pour `build` (créer des écrans), plus ouvert, et les gros dépôts.
+- **Haiku 5.5** : le moins cher, mais lent et faible sur la perf d'une appli React (78 → 79 au lieu de 100).
+  À réserver à `audit` ou aux petits sites statiques.
+
+Réglage issu du banc : sur la boutique, deux modèles ont fait tomber le JavaScript à 0 Ko. Les scores
+montent, mais c'est le signe qu'un script a pu être retiré au lieu d'être allégé. L'agent compare
+désormais le texte visible et les éléments interactifs avant/après ; toute disparition bloque la PR.

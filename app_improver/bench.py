@@ -88,6 +88,13 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
                     (out / f"{app}-{model}-{n + 1}" / "diff-stat.txt").write_text(diff, encoding="utf-8")
                     patch = subprocess.run(["git", "diff", "main"], cwd=repo, capture_output=True, text=True).stdout
                     (out / f"{app}-{model}-{n + 1}" / "changes.patch").write_text(patch, encoding="utf-8")
+                    # Aussi dans le journal du run : lisible même sans télécharger l'artefact.
+                    print(f"--- commits {label} ---")
+                    for c in res.commits:
+                        print(f"  {c['sha']} {c['message']} | {c['impact']}")
+                    for x in res.regressions:
+                        print(f"  RÉGRESSION {x}")
+                    print(diff)
                 except Exception as e:  # noqa: BLE001
                     row = summarize(app, model, effort, None, error=str(e)[:300])
                 finally:

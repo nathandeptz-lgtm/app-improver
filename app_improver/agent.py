@@ -28,7 +28,7 @@ from .app_runner import AppRunner, run
 from .config import AppConfig
 from .discover import discover_pages
 from .guardrails import make_guard, make_lint_on_edit, make_session_log
-from .measure import (bundle_gate, bundle_stats, crux, describe_field, gate, lighthouse, parse_target,
+from .measure import (bundle_gate, bundle_stats, content_loss, content_snapshot, crux, describe_field, gate, lighthouse, parse_target,
                       target_status)
 
 PLAYBOOKS = Path(__file__).parent / "playbooks"
@@ -150,7 +150,7 @@ async def _agent_round(prompt: str, options: ClaudeAgentOptions, verbose: bool) 
 
 
 async def measure_pages(cfg: AppConfig, runner: AppRunner, out_dir: Path) -> dict:
-    """Mesure indépendante de l'agent, page par page, en mobile."""
+    """Mesure indépendante de l'agent, page par page, en mobile, avec un relevé du contenu visible."""
     if not runner.is_up():
         return {}
     res = {}
@@ -158,6 +158,7 @@ async def measure_pages(cfg: AppConfig, runner: AppRunner, out_dir: Path) -> dic
         url = cfg.url.rstrip("/") + "/" + page.lstrip("/")
         try:
             res[page] = await lighthouse(url, "mobile", cfg.lighthouse_runs, out_dir)
+            res[page]["content"] = await content_snapshot(url)
         except Exception as e:  # noqa: BLE001
             print(f"[app-improver] Mesure impossible pour {page} : {e}")
     return res
@@ -172,6 +173,9 @@ async def confirmed_regressions(cfg: AppConfig, runner: AppRunner, baseline: dic
     """
     out: list[str] = []
     for page, b in baseline.items():
+        if page in final:
+            out += [f"`{page}` : {p}" for p in content_loss(b.get("content"), final[page].get("content"))]
+    for page, b in baseline.items():
         if page not in final or not gate(b, final[page], cfg.budgets, cfg.max_score_drop):
             continue
         if not runner.is_up():
@@ -182,6 +186,7 @@ async def confirmed_regressions(cfg: AppConfig, runner: AppRunner, baseline: dic
         except Exception:  # noqa: BLE001
             again = final[page]
         problems = gate(b, again, cfg.budgets, cfg.max_score_drop)
+        again["content"] = final[page].get("content")
         final[page] = again
         out += [f"`{page}` : {p} (confirmé sur {again['variance']['runs']} passes)" for p in problems]
     return out

@@ -254,3 +254,59 @@ def target_status(target: list[tuple[str, str, float]], pages: dict) -> list[str
             if v is not None and not ops[op](v, val):
                 missing.append(f"`{page}` : {name} = {round(v, 3)} (objectif {op} {val:g})")
     return missing
+
+
+# --- Préservation du contenu ------------------------------------------------------------------
+# Leçon du banc d'essai : pour gagner des points, un agent peut retirer un script… et la bannière ou
+# la fonction qu'il portait. Les scores montent, l'appli perd une fonctionnalité. On compare donc le
+# texte visible et les éléments interactifs avant/après.
+
+CONTENT_JS = """
+async () => {
+  await new Promise(r => setTimeout(r, 1500));  // laisse apparaître les contenus injectés tard
+  const lines = document.body.innerText.split('\\n').map(s => s.trim()).filter(s => s.length >= 3);
+  const interactive = document.querySelectorAll(
+    'a[href], button, input, select, textarea, [onclick], [role=button], [role=link], [tabindex]:not([tabindex="-1"])').length;
+  return { lines: [...new Set(lines)].slice(0, 400), interactive };
+}
+"""
+
+
+async def content_snapshot(url: str) -> dict | None:
+    try:
+        from playwright.async_api import async_playwright
+    except ImportError:
+        return None
+    async with async_playwright() as p:
+        try:
+            browser = await p.chromium.launch()
+        except Exception:  # noqa: BLE001
+            browser = await p.chromium.launch(channel="chrome")
+        try:
+            pg = await browser.new_page(viewport={"width": 1280, "height": 900})
+            await pg.goto(url, wait_until="networkidle", timeout=60_000)
+            return await pg.evaluate(CONTENT_JS)
+        except Exception:  # noqa: BLE001
+            return None
+        finally:
+            await browser.close()
+
+
+def _norm(line: str) -> str:
+    # Les nombres changent tout seuls (dates, totaux, compteurs) : on les neutralise.
+    return re.sub(r"\d+([.,]\d+)?", "#", line.lower()).strip()
+
+
+def content_loss(before: dict | None, after: dict | None) -> list[str]:
+    """Textes visibles disparus et éléments interactifs perdus. Vide si rien de notable."""
+    if not before or not after:
+        return []
+    after_norm = {_norm(x) for x in after["lines"]}
+    lost = [x for x in before["lines"] if _norm(x) not in after_norm]
+    problems = []
+    if lost and (len(lost) / max(1, len(before["lines"])) > 0.15 or len(lost) >= 3):
+        shown = "; ".join(f"« {x[:60]} »" for x in lost[:4])
+        problems.append(f"{len(lost)} texte(s) visible(s) ont disparu : {shown}")
+    if after["interactive"] < before["interactive"]:
+        problems.append(f"éléments interactifs : {before['interactive']} → {after['interactive']}")
+    return problems
