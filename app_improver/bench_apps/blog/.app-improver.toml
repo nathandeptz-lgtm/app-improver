@@ -1,10 +1,11 @@
 [app]
-build_cmd   = "python3 -c \"import shutil,glob,os; shutil.rmtree('dist',True); os.makedirs('dist'); [shutil.copy(f,'dist') for f in glob.glob('*.html')+glob.glob('*.js')+glob.glob('*.css')+glob.glob('*.svg')+glob.glob('*.woff2')+glob.glob('*.webp')+glob.glob('*.png')]\""
+build_cmd   = "python3 -c \"import shutil,glob,os; shutil.rmtree('dist',True); os.makedirs('dist'); [shutil.copy(f,'dist') for f in glob.glob('*.html')+glob.glob('*.js')+glob.glob('*.css')+glob.glob('*.svg')+glob.glob('*.woff2')+glob.glob('*.webp')+glob.glob('*.png')+glob.glob('*.xml')+glob.glob('*.txt')]\""
 start_cmd   = "python3 -m http.server 4174 -d dist"
 test_cmd    = "python3 check.py"
 url         = "http://localhost:4174"
 pages       = ["/", "/article.html"]
 dist_dir    = "dist"
+production_url = "https://blog-exemple.fr"  # domaine public fictif : sert aux canonical et au sitemap
 flows       = ["Depuis l'accueil, ouvrir un article", "S'inscrire à la newsletter"]
 [measure]
 lighthouse_runs = 1

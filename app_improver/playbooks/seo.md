@@ -17,6 +17,8 @@ chaque correctif.
 5. **Liens explorables** : de vrais `<a href>` (pas de `onclick` sur un `div`), textes explicites (pas
    « en savoir plus »), aucun lien interne cassé.
 6. **Sitemap et robots.txt** : `sitemap.xml` à jour qui liste les pages utiles, déclaré dans robots.txt.
+   Place-les là où le build les publie (`public/` pour Vite, Next, Nuxt ; à la racine pour un site
+   statique) et relance `seo_check` pour vérifier qu'ils sont bien servis.
 7. **Données structurées** JSON-LD valides et fidèles au contenu visible : Organization, WebSite,
    BreadcrumbList, Product (avec `offers`), Article/BlogPosting (avec `headline`, `datePublished`),
    LocalBusiness, Event, Recipe, VideoObject.

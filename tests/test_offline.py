@@ -170,3 +170,16 @@ def test_content_loss_reworded_link_ok():
     assert content_loss(b, a) == []
     a2 = dict(a, interactive=2)  # un lien en moins : là, on signale
     assert content_loss(b, a2)
+
+
+def test_seo_gate_h1_added_in_spa_ok():
+    from app_improver.seo import _is_html, counts, page_issues, seo_gate
+    url = "http://localhost/"
+
+    def audit(**kw):
+        a = {"pages": {"/": {"issues": page_issues(_seo_page(**kw), url, "")}}, "site": {"issues": []}}
+        a["counts"] = counts(a)
+        return a
+    assert seo_gate(audit(h1=[]), audit(raw_h1_ok=False)) == []  # h1 ajouté par React : pas une régression
+    assert seo_gate(audit(), audit(raw_h1_ok=False))  # h1 qui sort du HTML initial : régression
+    assert _is_html("<!DOCTYPE html><html>") and not _is_html("<?xml version='1.0'?><urlset/>")

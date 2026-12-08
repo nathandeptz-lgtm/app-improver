@@ -224,6 +224,8 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
     # Site : robots.txt, sitemap, doublons.
     site_issues = []
     st, robots, _ = _fetch(origin + "/robots.txt")
+    if _is_html(robots):  # une appli monopage renvoie sa page d'accueil pour toute URL inconnue
+        st, robots = 404, ""
     sitemaps = re.findall(r"(?im)^\s*sitemap:\s*(\S+)", robots) if st == 200 else []
     if st != 200:
         site_issues.append({"code": "robots_missing", "severity": "basse", "detail": "pas de robots.txt"})
@@ -232,6 +234,8 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
                             "detail": "robots.txt bloque tout le site (Disallow: /)"})
     sm_url = sitemaps[0] if sitemaps else origin + "/sitemap.xml"
     st, sm, _ = _fetch(sm_url)
+    if _is_html(sm):
+        st, sm = 404, ""
     in_sitemap: set[str] = set()
     if st == 200 and sm.strip():
         try:
@@ -256,9 +260,20 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
             if len(ps) > 1:
                 site_issues.append({"code": f"duplicate_{key}", "severity": "moyenne",
                                     "detail": f"même {label} sur {', '.join(ps[:4])}"})
+    if not production_url:
+        # Sans domaine public connu, canonical et sitemap ne peuvent pas être écrits correctement :
+        # c'est un réglage à faire (production_url), pas une faute de l'agent.
+        for i in [i for info in result["pages"].values() for i in info.get("issues", [])] + site_issues:
+            if i["code"] in ("canonical_missing", "sitemap_missing"):
+                i["severity"] = "basse"
+                i["detail"] += " (renseigne production_url pour que l'agent puisse le corriger)"
     result["site"] = {"robots_ok": st == 200, "sitemap_urls": len(in_sitemap), "issues": site_issues}
     result["counts"] = counts(result)
     return result
+
+
+def _is_html(body: str) -> bool:
+    return bool(re.match(r"\s*(<!doctype html|<html)", body or "", re.I))
 
 
 def all_issues(audit: dict | None) -> list[tuple[str, dict]]:
@@ -288,6 +303,8 @@ def seo_gate(before: dict | None, after: dict | None) -> list[str]:
     had_codes = {(p, i["code"]) for p, i in all_issues(before)}
     out = []
     for p, i in all_issues(after):
+        if i["code"] == "content_js_only" and (p, "h1_missing") in had_codes:
+            continue  # un h1 ajouté (même en JavaScript) vaut mieux que pas de h1 du tout
         if i["code"] in BLOCKING and (p, i["code"]) not in had_codes or \
                 i["code"] == "broken_link" and (p, i["code"], i["detail"]) not in had:
             out.append(f"SEO `{p}` : {i['detail']}")

@@ -6,6 +6,7 @@ test_cmd    = "npm test"
 url         = "http://localhost:4175"
 pages       = ["/"]
 dist_dir    = "dist"
+production_url = "https://tableau-exemple.fr"  # domaine public fictif : sert aux canonical et au sitemap
 flows       = ["Chercher le client Alice dans la liste", "Ouvrir l'onglet Réglages et cocher une option"]
 [measure]
 lighthouse_runs = 1
