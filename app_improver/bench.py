@@ -100,6 +100,11 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
                         print(f"  {c['sha']} {c['message']} | {c['impact']}")
                     for x in res.regressions:
                         print(f"  RÉGRESSION {x}")
+                    if res.seo_after or res.seo_before:
+                        from .seo import all_issues
+                        left = [(p, i) for p, i in all_issues(res.seo_after or res.seo_before) if i["severity"] != "basse"]
+                        for p, i in left:
+                            print(f"  SEO RESTANT [{i['severity']}] {p} {i['code']} : {i['detail']}")
                     print(diff)
                 except Exception as e:  # noqa: BLE001
                     row = summarize(app, model, effort, None, error=str(e)[:300])
