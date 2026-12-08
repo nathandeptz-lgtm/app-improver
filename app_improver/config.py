@@ -21,6 +21,7 @@ class AppConfig:
     max_pages: int = 8               # en mode "auto" : pages découvertes à mesurer au plus
     dist_dir: str = ""               # dossier du build (ex. "dist") pour suivre le poids du JS/CSS
     lint_file_cmd: str = ""
+    interactions: list[dict] = field(default_factory=list)  # clics/saisies à chronométrer (INP), cf. interactions.py
     flows: list[str] = field(default_factory=list)  # parcours à garder fonctionnels, en langage courant          # lint d'un fichier après chaque modif, ex. "npx eslint {file}"
     ready_timeout_s: int = 90
     production_url: str = ""         # URL publique, pour les données terrain CrUX (CRUX_API_KEY)

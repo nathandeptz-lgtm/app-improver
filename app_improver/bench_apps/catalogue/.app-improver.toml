@@ -9,6 +9,7 @@ url         = "http://localhost:4177"
 pages       = ["/"]
 dist_dir    = "dist"
 production_url = "https://catalogue-exemple.fr"
+interactions = [{ page = "/", type = "[placeholder*=Rechercher]", text = "lampe" }, { page = "/", click = "text=Ajouter au panier >> nth=0" }]
 flows       = ["Taper « lampe » dans la recherche", "Ajouter un produit au panier"]
 [measure]
 lighthouse_runs = 1

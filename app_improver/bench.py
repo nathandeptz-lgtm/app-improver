@@ -69,9 +69,15 @@ def summarize(app: str, model: str, effort: str, res, error: str = "") -> dict:
             return a["counts"]["haute"] + a["counts"]["moyenne"]
         row["seo_issues_before"] = imp(res.seo_before)
         row["seo_issues_after"] = imp(res.seo_after or res.seo_before)
+    if res.inp_before:
+        row["inp_before"] = res.inp_before["inp_ms"]
+        row["inp_after"] = (res.inp_after or res.inp_before)["inp_ms"]
     gains = [row.get(f"{k}_gain") or 0 for k in ("performance", "accessibility", "best-practices", "seo")]
     # Score global : gain moyen, pénalisé par les régressions et les tests cassés.
-    row["score"] = round(sum(gains) / 4 - 10 * row["regressions"] - (25 if row["checks_ok"] is False else 0), 1)
+    inp_bonus = 0.0
+    if row.get("inp_before") and row.get("inp_after") is not None and row["inp_before"] > 200:
+        inp_bonus = max(-30.0, min(30.0, (row["inp_before"] - row["inp_after"]) / 10))
+    row["score"] = round(sum(gains) / 4 + inp_bonus - 10 * row["regressions"] - (25 if row["checks_ok"] is False else 0), 1)
     return row
 
 
@@ -118,6 +124,8 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
                         print(f"  {c['sha']} {c['message']} | {c['impact']}")
                     for x in res.regressions:
                         print(f"  RÉGRESSION {x}")
+                    for b_, a_ in zip((res.inp_before or {}).get("steps", []), (res.inp_after or res.inp_before or {}).get("steps", [])):
+                        print(f"  INP {b_['step']} : {b_['ms']} → {a_['ms']} ms {a_.get('error') or ''}")
                     if res.seo_after or res.seo_before:
                         from .seo import all_issues
                         left = [(p, i) for p, i in all_issues(res.seo_after or res.seo_before) if i["severity"] != "basse"]
@@ -137,8 +145,8 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
 
 def render(results: list[dict]) -> str:
     lines = ["# Banc d'essai App Improver\n",
-             "| Appli | Modèle | Perf | Accessibilité | Bonnes pratiques | SEO | Problèmes SEO | Commits | Annulés | Régressions | Tests | Coût | Durée | Score |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| Appli | Modèle | Perf | Accessibilité | Bonnes pratiques | SEO | Problèmes SEO | INP (ms) | Commits | Annulés | Régressions | Tests | Coût | Durée | Score |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in results:
         if r.get("error"):
             lines.append(f"| {r['app']} | {r['model']} | erreur : {r['error'][:80]} |||||||||||")
@@ -147,7 +155,7 @@ def render(results: list[dict]) -> str:
         def g(k):
             return f"{r.get(k + '_before')} → {r.get(k + '_after')}"
         lines.append(f"| {r['app']} | {r['model']} | {g('performance')} | {g('accessibility')} | {g('best-practices')} | "
-                     f"{g('seo')} | {g('seo_issues')} | {r['commits']} | {r['reverted']} | {r['regressions']} | "
+                     f"{g('seo')} | {g('seo_issues')} | {g('inp') if 'inp_before' in r else '–'} | {r['commits']} | {r['reverted']} | {r['regressions']} | "
                      f"{'✅' if r['checks_ok'] else '❌' if r['checks_ok'] is False else '–'} | "
                      f"{r['cost_usd']:.2f} $ | {r['duration_s']:.0f} s | **{r['score']}** |")
     by_model: dict[str, list[dict]] = {}

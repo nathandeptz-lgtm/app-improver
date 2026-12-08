@@ -183,3 +183,13 @@ def test_seo_gate_h1_added_in_spa_ok():
     assert seo_gate(audit(h1=[]), audit(raw_h1_ok=False)) == []  # h1 ajouté par React : pas une régression
     assert seo_gate(audit(), audit(raw_h1_ok=False))  # h1 qui sort du HTML initial : régression
     assert _is_html("<!DOCTYPE html><html>") and not _is_html("<?xml version='1.0'?><urlset/>")
+
+
+def test_interactions_gate():
+    from app_improver.interactions import interactions_gate
+    b = {"steps": [{"step": "clic", "ms": 120, "error": None}, {"step": "saisie", "ms": 400, "error": None}]}
+    assert interactions_gate(b, {"steps": [{"step": "clic", "ms": 130, "error": None},
+                                           {"step": "saisie", "ms": 90, "error": None}]}) == []
+    probs = interactions_gate(b, {"steps": [{"step": "clic", "ms": 300, "error": None},
+                                            {"step": "saisie", "ms": None, "error": "introuvable"}]})
+    assert len(probs) == 2

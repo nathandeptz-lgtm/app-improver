@@ -200,3 +200,22 @@ un h1 ajouté en JavaScript n'est plus compté comme une régression, et l'agent
 
 Le banc est désormais saturé : pour progresser encore, il faut des applis de test plus difficiles ou
 une vraie appli.
+
+## Réactivité aux clics (INP), v0.7
+
+Lighthouse charge la page sans jamais cliquer. Au banc, l'agent le signalait lui-même : un bouton qui
+gèle l'écran 450 ms n'était « mesuré que par lecture du code ». App Improver rejoue désormais les
+interactions déclarées, avec un processeur ralenti ×4 comme sur mobile, et chronomètre leur durée
+(même source que l'INP de Chrome) :
+
+```toml
+[app]
+interactions = [
+  { page = "/article.html", click = "text=Lire plus" },
+  { page = "/", type = "[placeholder*=Rechercher]", text = "lampe" },
+]
+```
+
+L'agent dispose de l'outil `measure_interactions`, la PR montre chaque interaction avant → après, et
+une interaction plus lente (+20 % et +50 ms) ou qui ne fonctionne plus bloque la PR, y compris en
+mode `guard`.

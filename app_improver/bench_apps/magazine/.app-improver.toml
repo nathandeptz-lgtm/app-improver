@@ -9,6 +9,7 @@ url         = "http://localhost:4178"
 pages       = ["/", "/article.html", "/en/"]
 dist_dir    = "dist"
 production_url = "https://magazine-exemple.fr"
+interactions = [{ page = "/article.html", click = "text=Lire plus" }]
 flows       = ["Depuis l'accueil, ouvrir l'article puis cliquer sur « Lire plus »", "Passer en anglais"]
 [measure]
 lighthouse_runs = 1

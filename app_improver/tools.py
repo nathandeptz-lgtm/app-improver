@@ -14,10 +14,11 @@ from claude_agent_sdk import create_sdk_mcp_server, tool
 from .app_runner import AppRunner, run
 from .config import AppConfig
 from .measure import bundle_stats, lighthouse
+from .interactions import describe as inp_describe, measure_interactions as _measure_inp
 from .seo import seo_audit, summary_for_agent
 
 SERVER_NAME = "improver"
-READ_ONLY_BASENAMES = ("measure_performance", "screenshot", "check_accessibility", "bundle_report", "seo_check",
+READ_ONLY_BASENAMES = ("measure_performance", "screenshot", "check_accessibility", "bundle_report", "seo_check", "measure_interactions",
                        "design_profile", "run_checks")
 TOOL_BASENAMES = READ_ONLY_BASENAMES + ("restart_app", "commit_change", "undo_last_change")
 TOOL_NAMES = [f"mcp__{SERVER_NAME}__{n}" for n in TOOL_BASENAMES]
@@ -331,6 +332,25 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         return _text(summary_for_agent(audit))
 
     @tool(
+        "measure_interactions",
+        "Chronomètre les clics et saisies (INP en labo, processeur ralenti ×4) que Lighthouse ne mesure "
+        "pas : boutons lents, recherche qui fige l'écran. Sans argument : les interactions déclarées pour "
+        "le projet. Ou passe tes propres étapes : [{page, click}] ou [{page, type, text}] (sélecteurs "
+        "Playwright : CSS, text=..., [placeholder*=...]). Bon : ≤ 200 ms.",
+        {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "object"}}}},
+    )
+    async def measure_interactions(args):
+        if not runner.is_up():
+            return _err(f"L'appli ne répond pas sur {cfg.url}. Appelle restart_app d'abord.")
+        steps = args.get("steps") or cfg.interactions
+        if not steps:
+            return _err("Aucune interaction déclarée : passe steps, ex. [{\"page\": \"/\", \"click\": \"text=Acheter\"}].")
+        try:
+            return _text(inp_describe(await _measure_inp(cfg.url, steps, runs=1)))
+        except Exception as e:  # noqa: BLE001
+            return _err(f"Mesure impossible : {e}")
+
+    @tool(
         "undo_last_change",
         "Annule les modifications non enregistrées (si dirty=true) ou, sinon, le dernier commit créé "
         "par commit_change. À utiliser quand une piste n'apporte rien ou casse quelque chose.",
@@ -349,7 +369,7 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         state.setdefault("reverted", []).append(last)
         return _text(f"Commit {last['sha']} ({last['message']}) annulé.")
 
-    return [measure_performance, screenshot, check_accessibility, bundle_report, seo_check, design_profile, run_checks,
+    return [measure_performance, screenshot, check_accessibility, bundle_report, seo_check, measure_interactions, design_profile, run_checks,
             restart_app, commit_change, undo_last_change]
 
 
