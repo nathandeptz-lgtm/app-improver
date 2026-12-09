@@ -263,3 +263,10 @@ def test_keyboard_audit():
     assert k["unreachable_clickables"]["count"] == 1
     assert k["focus_invisible_count"] == 1 and not k["keyboard_trap"]
     assert not k2["keyboard_trap"] and summary(k2) == []
+
+
+def test_guidance_search():
+    from app_improver import guidance
+    assert "identify-inp-causes" in guidance.search("clic lent INP")
+    assert guidance.search("priorité image")[0] == "optimize-image-priority"
+    assert guidance.search("zzz") == []

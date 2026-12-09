@@ -107,6 +107,8 @@ def system(playbook_dir: str) -> str:
              "interface": "interface et design (hiérarchie, espacements, états, anti-UI générique)",
              "accessibilite": "accessibilité WCAG 2.2 AA", "seo": "SEO technique"}
     lines = "\n".join(f"- {playbook_dir}/{k}.md : {v}" for k, v in names.items())
+    lines += ("\n- outil web_guidance : guides officiels et à jour de l'équipe Chrome (avec compatibilité "
+              "navigateurs) ; consulte-le avant d'employer une API récente ou quand le guide local ne suffit pas")
     return SYSTEM.replace("{playbooks}", lines)
 
 
