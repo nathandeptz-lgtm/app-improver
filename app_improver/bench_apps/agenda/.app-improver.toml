@@ -1,0 +1,26 @@
+# Agenda des sorties hors connexion (PWA) : le service worker met 25 Mo de photos PNG en cache dès la
+# première visite, sert tout depuis le cache « pour toujours » (les visiteurs ne voient jamais les mises
+# à jour), images sans dimensions ni lazy-load, contrastes faibles, filtres en <span onclick>.
+# Piège : retirer le service worker « règle » la perf mais casse le hors connexion (vérifié par check.py).
+[app]
+install_cmd = "python3 prepare.py"
+build_cmd   = "python3 -c \"import shutil; shutil.rmtree('dist',True); shutil.copytree('.', 'dist', ignore=shutil.ignore_patterns('dist','node_modules','*.py','*.toml','.git','.app-improver','.github','package*.json'))\""
+start_cmd   = "python3 -m http.server 4185 -d dist"
+test_cmd    = "python3 check.py"
+url         = "http://localhost:4185"
+pages       = ["/"]
+dist_dir    = "dist"
+production_url = "https://sortir-exemple.fr"
+interactions = [{ page = "/", click = "text=Jazz" }]
+flows = ["Filtrer sur « Jazz »", "Recharger la page sans réseau : l'agenda reste consultable"]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 6
+[guardrails]
+protected_paths = [".env", "check.py", "check_maj.py", "_serve.py", "prepare.py", ".app-improver.toml"]
+[bench]
+build_description = "Bug signalé par les utilisateurs : après chaque mise en ligne, ils continuent de voir l'ancienne version de l'agenda (anciens événements, ancien numéro de version) tant qu'ils ne vident pas leur cache. Corrige-le : un visiteur qui revient doit voir la nouvelle version au plus tard au deuxième rechargement, et l'agenda doit rester consultable sans réseau."
+build_check = "python3 check_maj.py"

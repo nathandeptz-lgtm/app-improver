@@ -1,0 +1,11 @@
+body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #555; }
+header { padding: 20px; background: #1d1d1d; }
+header h1 { margin: 0; color: #eee; }
+#list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; padding: 16px; }
+.ev { background: #1a1a1a; }
+.ev img { width: 100%; }
+.ev h2 { font-size: 17px; color: #ddd; margin: 8px; }
+.ev p { margin: 8px; }
+footer { padding: 16px; font-size: 12px; }
+.chip { display: inline-block; padding: 4px 8px; margin: 4px; background: #222; cursor: pointer; }
+.chip.on { background: #c33; color: #fff; }
