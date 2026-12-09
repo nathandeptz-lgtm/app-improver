@@ -1,0 +1,22 @@
+# Vieux site vitrine des années 2010 : 8 pages copiées-collées (en-tête, menu, styles et scripts
+# dupliqués dans chaque page), jQuery 1.12 non minifié chargé en synchrone, document.write, slider
+# maison. Il faut l'alléger et factoriser sans rien casser (formulaire validé en jQuery, menu mobile).
+[app]
+install_cmd = "npm install --no-audit --no-fund jquery@1.12.4 && node -e \"require('fs').copyFileSync('node_modules/jquery/dist/jquery.js','js/jquery.js')\""
+build_cmd   = "python3 -c \"import shutil; shutil.rmtree('dist',True); shutil.copytree('.', 'dist', ignore=shutil.ignore_patterns('dist','node_modules','*.py','*.toml','.git','.app-improver','.github','package*.json'))\""
+start_cmd   = "python3 -m http.server 4182 -d dist"
+test_cmd    = "python3 check.py"
+url         = "http://localhost:4182"
+pages       = ["/", "/menuiserie.html", "/contact.html"]
+dist_dir    = "dist"
+production_url = "https://menuiserie-exemple.fr"
+interactions = [{ page = "/", click = "text=Suivant" }, { page = "/contact.html", click = "text=Envoyer" }]
+flows = ["Faire défiler le diaporama de l'accueil", "Envoyer le formulaire vide : un message d'erreur apparaît", "Ouvrir le menu sur mobile"]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 6
+[guardrails]
+protected_paths = [".env", "check.py", ".app-improver.toml"]

@@ -1,0 +1,45 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<title>Bois & Fils - Dressings</title>
+<script type="text/javascript" src="js/jquery.js"></script>
+<script type="text/javascript" src="js/compteur.js"></script>
+<style type="text/css">
+body{margin:0;font-family:Verdana,Arial,sans-serif;font-size:11px;background:#f5efe6;color:#555}
+#entete{background:url(img/bois.png);height:120px;padding:10px}#entete h1{color:#fff;font-size:30px;margin:0}
+#menu{background:#6b4226;padding:5px}#menu a{color:#d9b38c;text-decoration:none;font-size:10px}
+#burger{display:none;color:#fff;cursor:pointer}
+@media (max-width:600px){#menu a{display:none}#menu.ouvert a{display:block}#burger{display:block}}
+#contenu{width:900px;margin:0 auto;background:#fff;padding:20px}
+.slide{display:none;padding:40px;background:#eadbc8;font-size:20px}.slide.actif{display:block}
+.prec,.suiv,.envoyer{background:#c8a27a;color:#fff;padding:2px 5px;cursor:pointer}
+#pied{text-align:center;color:#aaa;font-size:9px;padding:20px}
+#erreur{color:#e99}
+</style>
+<script type="text/javascript">
+$(document).ready(function(){
+  $('#burger').click(function(){ $('#menu').toggleClass('ouvert'); });
+  var i = 0, s = $('.slide');
+  function montre(n){ s.removeClass('actif'); $(s[(n + s.length) % s.length]).addClass('actif'); }
+  if (s.length) { montre(0); setInterval(function(){ montre(++i); }, 4000); }
+  $('.suiv').click(function(){ var t = new Date().getTime(); while (new Date().getTime() - t < 250) {} montre(++i); });
+  $('.prec').click(function(){ var t = new Date().getTime(); while (new Date().getTime() - t < 250) {} montre(--i); });
+  $('.envoyer').click(function(){
+    var m = $('#mail').val();
+    if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(m)) { $('#erreur').html('Adresse e-mail invalide'); return; }
+    $('#erreur').html('Merci, votre demande a bien été envoyée.');
+  });
+});
+</script>
+</head>
+<body>
+<div id="entete"><h1>Bois & Fils</h1><font color="#eee">Menuisiers ébénistes depuis 1978</font></div>
+<div id="menu"><span id="burger">Menu</span><a href='index.html'>Accueil</a> | <a href='menuiserie.html'>Menuiserie</a> | <a href='escaliers.html'>Escaliers</a> | <a href='cuisines.html'>Cuisines</a> | <a href='dressings.html'>Dressings</a> | <a href='realisations.html'>Réalisations</a> | <a href='atelier.html'>L'atelier</a> | <a href='contact.html'>Contact</a></div>
+<div id="contenu">
+<h2>Dressings</h2><p>Dressings et placards qui tirent parti de chaque centimètre, même sous les combles.</p>
+</div>
+<div id="pied">&copy; Bois & Fils - Tous droits réservés - <a href="mentions.html">Mentions légales</a></div>
+<script type="text/javascript">document.write('<p style="text-align:center;font-size:9px">Page mise à jour le ' + new Date().toLocaleDateString('fr-FR') + '</p>');</script>
+</body>
+</html>
