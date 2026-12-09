@@ -26,12 +26,13 @@ from claude_agent_sdk import (
 
 from . import auth, github, prompts
 from .interactions import describe as inp_describe, interactions_gate, measure_interactions, render_table as inp_table
+from .security import describe as security_describe, render_table as security_table, security_audit, security_gate
 from .seo import render_table as seo_table, seo_audit, seo_gate, summary_for_agent as seo_summary
 from .app_runner import AppRunner, run
 from .config import AppConfig
 from .discover import discover_pages
 from .guardrails import make_guard, make_lint_on_edit, make_session_log
-from .measure import (bundle_gate, bundle_stats, content_loss, content_snapshot, crux, describe_field, gate, lighthouse, parse_target,
+from .measure import (slow_mobile, bundle_gate, bundle_stats, content_loss, content_snapshot, crux, describe_field, gate, lighthouse, parse_target,
                       target_status)
 
 PLAYBOOKS = Path(__file__).parent / "playbooks"
@@ -87,6 +88,10 @@ class RunResult:
     duration_s: float = 0.0
     cost_usd: float | None = None
     pr_url: str | None = None
+    security_before: dict | None = None
+    security_after: dict | None = None
+    slow_before: dict | None = None
+    slow_after: dict | None = None
 
 
 def git(repo: Path, *args: str, check: bool = True) -> str:
@@ -278,6 +283,13 @@ def render_pr_body(r: RunResult, mode: str) -> str:
         lines.append(inp_table(r.inp_before, r.inp_after))
     if r.seo_before:
         lines.append(seo_table(r.seo_before, r.seo_after))
+    if r.slow_before:
+        a = r.slow_after or {}
+        lines.append(f"**Téléphone lent en 3G lente** (`{r.slow_before['page']}`) : premier affichage "
+                     f"{r.slow_before['FCP_s']} → {a.get('FCP_s', '–')} s, plus gros élément "
+                     f"{r.slow_before['LCP_s']} → {a.get('LCP_s', '–')} s\n")
+    if r.security_before:
+        lines.append(security_table(r.security_before, r.security_after))
     if r.bundle_before:
         a = r.bundle_after or {}
         lines.append(f"**Poids du build (gzip)** : JS {r.bundle_before['js_kb']} → {a.get('js_kb', '–')} Ko, "
@@ -418,6 +430,10 @@ async def run_agent(
         seo_after = None
         inp_before = await _inp(cfg, runner)
         inp_after = None
+        sec_before = await asyncio.to_thread(security_audit, repo, cfg.url, cfg.production_url) if cfg.security else None
+        sec_after = None
+        slow_before = await slow_mobile(cfg.url, cfg.pages[0]) if cfg.slow_mobile and cfg.pages and mode != "review" else None
+        slow_after = None
         rules_path = repo / cfg.rules_file
         rules = rules_path.read_text(encoding="utf-8")[:8000] if rules_path.exists() else ""
         memory_path = repo / cfg.memory_file
@@ -441,6 +457,10 @@ async def run_agent(
             inp_describe(inp_before) + "\nLighthouse ne voit pas ces lenteurs : remesure-les avec "
             "measure_interactions." if inp_before else "",
             "Contrôle SEO technique au départ (outil seo_check) :\n" + seo_summary(seo_before, 25) if seo_before else "",
+            security_describe(sec_before),
+            (f"Téléphone d'entrée de gamme en 3G lente ({slow_before['page']}) : premier affichage {slow_before['FCP_s']} s, "
+             f"plus gros élément {slow_before['LCP_s']} s. Le poids des pages et le nombre d'allers-retours réseau "
+             "y comptent bien plus qu'en 4G.") if slow_before else "",
             f"Poids du build au départ (gzip) : {json.dumps(bundle_before, ensure_ascii=False)}" if bundle_before else "",
             memory,
         ] if x)
@@ -560,6 +580,10 @@ async def run_agent(
             regs += seo_gate(seo_before, s_after)
             i_after = await _inp(cfg, runner)
             regs += interactions_gate(inp_before, i_after)
+            nonlocal sec_after
+            if cfg.security:
+                sec_after = await asyncio.to_thread(security_audit, repo, cfg.url, cfg.production_url)
+                regs += security_gate(sec_before, sec_after)
             return regs, chk, b_after, s_after, i_after
 
         if changed:
@@ -585,6 +609,8 @@ async def run_agent(
                     final = await measure_pages(cfg, runner, out_dir / "lighthouse")
                     regressions, checks, bundle_after, seo_after, inp_after = await gates()
                     print(f"[app-improver] Après réparation : {len(regressions)} régression(s).")
+            if slow_before:
+                slow_after = await slow_mobile(cfg.url, slow_before["page"])
             # 4. Mémoire : les leçons rejoignent le dépôt via la PR, donc relues par un humain.
             if report.get("lessons"):
                 memory_path.parent.mkdir(parents=True, exist_ok=True)
@@ -604,12 +630,16 @@ async def run_agent(
         commits=state.get("commits", []), reverted=state.get("reverted", []),
         visual=state.get("visual", {}), axe=state.get("axe", {}), field_data=field_data, cost_usd=cost,
         bundle_before=bundle_before, bundle_after=bundle_after, seo_before=seo_before, seo_after=seo_after, inp_before=inp_before, inp_after=inp_after,
+        security_before=sec_before, security_after=sec_after, slow_before=slow_before, slow_after=slow_after,
         duration_s=round(_time.time() - t0, 1),
         start_sha=start_sha, target_missing=missing if goal else None, rounds=rounds, models_used=models_used,
         spec=(out_dir / "spec.md").read_text(encoding="utf-8")[:6000] if (mode == "build" and (out_dir / "spec.md").exists()) else "",
     )
     body_file = out_dir / f"report-{mode}.md"
     body_file.write_text(render_pr_body(result, mode), encoding="utf-8")
+    if result.baseline and mode != "review":
+        from .report import render as render_client
+        (out_dir / "bilan.html").write_text(render_client(result, repo.resolve().name, mode), encoding="utf-8")
     (out_dir / f"report-{mode}.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
     if read_only:

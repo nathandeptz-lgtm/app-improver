@@ -131,6 +131,18 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
                         print(f"  RÉGRESSION {x}")
                     for b_, a_ in zip((res.inp_before or {}).get("steps", []), (res.inp_after or res.inp_before or {}).get("steps", [])):
                         print(f"  INP {b_['step']} : {b_['ms']} → {a_['ms']} ms {a_.get('error') or ''}")
+                    if res.slow_before:
+                        print(f"  3G LENTE {res.slow_before['page']} : LCP {res.slow_before['LCP_s']} → "
+                              f"{(res.slow_after or {}).get('LCP_s', '–')} s, FCP {res.slow_before['FCP_s']} → "
+                              f"{(res.slow_after or {}).get('FCP_s', '–')} s")
+                    if res.security_before:
+                        nb, na = res.security_before.get("npm"), (res.security_after or {}).get("npm")
+                        print(f"  SÉCURITÉ npm {nb and {k: nb[k] for k in ('critical', 'high', 'moderate')}} → "
+                              f"{na and {k: na[k] for k in ('critical', 'high', 'moderate')}} ; en-têtes manquants "
+                              f"{len(res.security_before.get('headers', []))} → {len((res.security_after or {}).get('headers', []))}")
+                    bilan = repo / ".app-improver" / "bilan.html"
+                    if bilan.exists():
+                        print(f"  BILAN client : {len(bilan.read_text(encoding='utf-8'))} caractères")
                     if res.seo_after or res.seo_before:
                         from .seo import all_issues
                         left = [(p, i) for p, i in all_issues(res.seo_after or res.seo_before) if i["severity"] != "basse"]

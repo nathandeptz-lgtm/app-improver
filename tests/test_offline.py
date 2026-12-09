@@ -284,3 +284,59 @@ def test_robots_ai():
     assert "robots_blocks_search" in [i["code"] for i in robots_ai_issues(bad, u)]
     res = "User-agent: *\nDisallow: /assets/\n"
     assert [i["code"] for i in robots_ai_issues(res, u)] == ["robots_blocks_resources"]
+
+
+def test_security_gate_and_headers():
+    import http.server
+    import threading
+    from app_improver.security import header_issues, security_gate
+    b = {"npm": {"critical": 0, "high": 1, "moderate": 2, "low": 0, "paquets": ["lodash (high)"]}}
+    a = {"npm": {"critical": 1, "high": 1, "moderate": 2, "low": 0, "paquets": ["minimist (critical)"]}}
+    assert security_gate(b, a) and not security_gate(a, b)
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.handle_request, daemon=True).start()
+    codes = [i["code"] for i in header_issues(f"http://127.0.0.1:{srv.server_port}/")]
+    assert "content-security-policy" in codes and "x-content-type-options" not in codes
+    assert "strict-transport-security" not in codes  # pas de HSTS exigé en local
+
+
+def test_followup_compare():
+    import datetime as dt
+    from app_improver.followup import compare, compare_input, render
+    per = []
+    d0 = dt.date(2026, 8, 1)
+    for w in range(12):
+        f = d0 + dt.timedelta(days=7 * w)
+        l = f + dt.timedelta(days=27)
+        per.append({"firstDate": {"year": f.year, "month": f.month, "day": f.day},
+                    "lastDate": {"year": l.year, "month": l.month, "day": l.day}})
+    lcp = [3000] * 6 + [2600, 2300, 2000, 2000, 2000, 2000]
+    rec = {"collectionPeriods": per, "metrics": {"largest_contentful_paint": {"percentilesTimeseries": {"p75s": lcp}},
+                                                  "cumulative_layout_shift": {"percentilesTimeseries": {"p75s": ["0.2"] * 12}}}}
+    c = compare({"scope": "site", **compare_input(rec)}, dt.date(2026, 9, 10))
+    assert c["metrics"]["largest_contentful_paint"]["avant"] == 3000
+    assert c["metrics"]["largest_contentful_paint"]["après"] < 2300
+    assert "mieux" in render(c) and "stable" in render(c)
+
+
+def test_client_report():
+    from app_improver.agent import RunResult
+    from app_improver.report import render
+    r = RunResult(report={"follow_ups": ["Ajouter une image de partage"]},
+                  baseline={"/": {"scores": {"performance": 55, "accessibility": 70, "seo": 80}, "numeric": {"LCP": 9000}}},
+                  final={"/": {"scores": {"performance": 98, "accessibility": 100, "seo": 100}, "numeric": {"LCP": 1500}}},
+                  commits=[{"sha": "abc", "message": "Images en WebP <b>", "impact": ""}], checks={"tests": True},
+                  slow_before={"page": "/", "LCP_s": 30.0, "FCP_s": 9.0}, slow_after={"page": "/", "LCP_s": 4.0, "FCP_s": 2.0})
+    h = render(r, "boutique", "improve")
+    assert "55/100 → <b>98/100</b>" in h and "9.0 s → 1.5 s" in h and "30.0 s" in h
+    assert "&lt;b&gt;" in h and "Ajouter une image de partage" in h

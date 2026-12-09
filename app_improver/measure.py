@@ -85,7 +85,13 @@ def _lighthouse_pkg() -> str:
         return "lighthouse@12"
 
 
-async def lighthouse_once(url: str, form_factor: str, out_dir: Path | None) -> dict:
+# Téléphone d'entrée de gamme en 3G lente (profil « Slow 3G » de Chrome, processeur ×6) : là où les gains
+# comptent le plus. Lighthouse mobile par défaut simule une 4G lente et un processeur ×4.
+SLOW_3G = ["--throttling-method=simulate", "--throttling.rttMs=400", "--throttling.throughputKbps=400",
+           "--throttling.cpuSlowdownMultiplier=6"]
+
+
+async def lighthouse_once(url: str, form_factor: str, out_dir: Path | None, extra: list[str] | None = None) -> dict:
     flags = [
         "npx", "-y", _lighthouse_pkg(), url,
         "--output=json", "--output-path=stdout", "--quiet",
@@ -94,6 +100,7 @@ async def lighthouse_once(url: str, form_factor: str, out_dir: Path | None) -> d
     ]
     if form_factor == "desktop":
         flags.append("--preset=desktop")
+    flags += extra or []
     from . import auth
     if auth.headers():  # pages privées : Lighthouse envoie le cookie de session
         flags.append("--extra-headers=" + json.dumps(auth.headers()))
@@ -172,6 +179,18 @@ def describe_field(field: dict | None) -> str:
     lines.append("Priorise ce qui est mauvais sur le terrain. INP n'a pas d'équivalent labo : utilise "
                  "TBT et les traces d'interaction comme indices, sans promettre de gain INP.")
     return "\n".join(lines)
+
+
+async def slow_mobile(base_url: str, page: str) -> dict | None:
+    """Temps d'affichage sur téléphone lent en 3G lente (une passe, page principale). None si échec."""
+    try:
+        r = await lighthouse_once(base_url.rstrip("/") + "/" + page.lstrip("/"), "mobile", None, SLOW_3G)
+    except Exception:  # noqa: BLE001
+        return None
+    n = r.get("numeric", {})
+    return {"page": page, "score": r["scores"].get("performance"),
+            "FCP_s": round((n.get("FCP") or 0) / 1000, 1), "LCP_s": round((n.get("LCP") or 0) / 1000, 1),
+            "TBT_ms": round(n.get("TBT") or 0)}
 
 
 # --- Contrôle anti-régression ----------------------------------------------------------------

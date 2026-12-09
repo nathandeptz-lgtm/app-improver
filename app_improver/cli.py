@@ -50,7 +50,13 @@ def main(argv: list[str] | None = None) -> int:
     bn.add_argument("--repeat", type=int, default=1, help="Essais par couple appli × modèle")
     bn.add_argument("--out", type=Path, default=Path("bench-results"))
 
+    sv = sub.add_parser("suivi", help="Vitesse chez les vrais visiteurs avant/après une mise en ligne (CrUX)")
+    sv.add_argument("--depuis", help="Date de mise en ligne AAAA-MM-JJ (défaut : dernière PR App Improver fusionnée)")
+    sv.add_argument("--url", help="Page ou site public (défaut : production_url de la config)")
+
     args = p.parse_args(argv)
+    if args.mode == "suivi":
+        return _suivi(args)
     if args.mode == "bench":
         from .bench import list_apps, run_bench
         apps = [a for a in args.apps.split(",") if a] or list_apps()
@@ -95,6 +101,30 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Rapport complet : {args.repo / '.app-improver' / f'report-{args.mode}.md'}")
     if result.pr_url:
         print(f"PR : {result.pr_url}")
+    return 0
+
+
+def _suivi(args) -> int:
+    import datetime as dt
+    import subprocess
+    from .config import AppConfig
+    from .followup import compare, history, render
+    url = args.url or AppConfig.load(args.repo).production_url
+    if not url:
+        print("Indique --url ou production_url dans .app-improver.toml.", file=sys.stderr)
+        return 1
+    since = args.depuis
+    if not since:
+        since = subprocess.run(["git", "log", "--merges", "-1", "--format=%cs", "--grep=app-improver/"],
+                               cwd=args.repo, capture_output=True, text=True).stdout.strip()
+    if not since:
+        print("Aucune PR App Improver fusionnée trouvée : indique --depuis AAAA-MM-JJ.", file=sys.stderr)
+        return 1
+    hist = history(url)
+    if not hist:
+        print("Pas de données CrUX (CRUX_API_KEY absente, ou pas assez de visiteurs Chrome).", file=sys.stderr)
+        return 1
+    print(render(compare(hist, dt.date.fromisoformat(since))))
     return 0
 
 
