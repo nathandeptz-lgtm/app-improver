@@ -172,6 +172,10 @@ simples à montrer à un client ([exemple](docs/exemple-bilan.html)).
 
 6 tâches, 0 régression, 1,75 $ au total (run GitHub Actions 48404923047, 9 décembre 2026).
 
+Audit seul (`taches@audit`, 0,20 $) : aucun fichier modifié, tous les défauts cassés retrouvés avec leur cause, et
+4 fonctions manquantes proposées (recherche et filtre, état vide, annulation d'une action, validation des
+formulaires). Deuxième passe `taches` : 26 → 0 à nouveau ; `boutique` : 7 → 0 (run 48413176065).
+
 ## Résultats au banc d'essai (v1.0)
 
 | Tâche | Perf | Accessibilité | Problèmes SEO | Clic le plus lent (ms) | Régressions | Tests / critères | Coût |
