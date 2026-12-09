@@ -1,0 +1,4 @@
+node_modules/
+.next/
+public/recettes.json
+public/photos/

@@ -135,10 +135,13 @@ def page_issues(p: dict, page_url: str, origin: str, extra_hosts: tuple = ()) ->
         add("lang_missing", "moyenne", "pas d'attribut lang sur <html>")
     if not p.get("viewport"):
         add("viewport_missing", "haute", "pas de meta viewport (indexation mobile)")
-    if not p.get("raw_title_ok", True):
+    if t and not p.get("raw_title_ok", True):
         add("title_js_only", "moyenne", "titre absent du HTML initial (ajouté en JavaScript)")
     if not p.get("raw_h1_ok", True):
         add("content_js_only", "moyenne", "h1 absent du HTML initial : le contenu dépend du JavaScript")
+    elif p.get("words", 0) >= 60 and p.get("raw_words", p.get("words", 0)) < 0.3 * p["words"]:
+        add("content_js_only", "moyenne", f"texte quasi absent du HTML initial ({p['raw_words']} mots sur "
+                                          f"{p['words']}) : le contenu dépend du JavaScript")
     if p.get("words", 0) < 80:
         add("thin_content", "basse", f"contenu très court ({p.get('words', 0)} mots)")
     if not p.get("og_title") or not p.get("og_image"):
@@ -200,6 +203,8 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
                 if "title" in info:
                     info["raw_title_ok"] = bool(re.search(r"<title[^>]*>\s*\S", raw, re.I))
                     info["raw_h1_ok"] = _raw_has(raw, info["h1"][0]) if info["h1"] else True
+                    body = re.sub(r"(?is)<(script|style|head)[^>]*>.*?</\1>", " ", raw)
+                    info["raw_words"] = len(re.sub(r"<[^>]+>", " ", body).split())
                     info["jsonld_types"], info["jsonld_errors"] = _jsonld(info.pop("jsonld", []))
                 result["pages"][page] = info
         finally:

@@ -193,3 +193,11 @@ def test_interactions_gate():
     probs = interactions_gate(b, {"steps": [{"step": "clic", "ms": 300, "error": None},
                                             {"step": "saisie", "ms": None, "error": "introuvable"}]})
     assert len(probs) == 2
+
+
+def test_seo_js_only_text():
+    from app_improver.seo import page_issues
+    codes = {i["code"] for i in page_issues(_seo_page(h1=[], words=300, raw_words=5), "http://x/", "")}
+    assert "content_js_only" in codes
+    codes = {i["code"] for i in page_issues(_seo_page(title=None, raw_title_ok=False), "http://x/", "")}
+    assert "title_missing" in codes and "title_js_only" not in codes

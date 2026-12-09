@@ -1,0 +1,16 @@
+{
+  "name": "recettes-test",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "start": "next start -p 4180",
+    "test": "node check.mjs"
+  },
+  "dependencies": {
+    "next": "15.1.6",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "lodash": "4.17.21",
+    "moment": "2.30.1"
+  }
+}

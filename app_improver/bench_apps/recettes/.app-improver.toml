@@ -1,0 +1,23 @@
+# Site de recettes en Next.js (App Router) mal utilisé : tout est rendu côté client ("use client" +
+# fetch dans useEffect), donc vide pour Google ; grosses librairies dans le bundle ; <img> non optimisées ;
+# métadonnées absentes ; filtre lent.
+[app]
+install_cmd = "npm install --no-audit --no-fund && node gen.mjs"
+build_cmd   = "npm run build"
+start_cmd   = "npm start"
+test_cmd    = "npm test"
+url         = "http://localhost:4180"
+pages       = ["/", "/recette/tarte-aux-pommes"]
+dist_dir    = ".next/static"
+production_url = "https://recettes-exemple.fr"
+ready_timeout_s = 120
+interactions = [{ page = "/", type = "[placeholder*=Chercher]", text = "tarte" }]
+flows       = ["Chercher « tarte » puis ouvrir la recette"]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 6
+[guardrails]
+protected_paths = [".env", "check.mjs", "gen.mjs", ".app-improver.toml"]
