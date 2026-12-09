@@ -18,10 +18,21 @@ from __future__ import annotations
 import statistics
 
 OBSERVER_JS = """
-window.__evt = [];
+window.__evt = []; window.__loaf = [];
 new PerformanceObserver(list => {
-  for (const e of list.getEntries()) window.__evt.push({name: e.name, duration: e.duration, id: e.interactionId || 0});
+  for (const e of list.getEntries()) window.__evt.push({name: e.name, duration: e.duration, id: e.interactionId || 0,
+    start: e.startTime, pstart: e.processingStart, pend: e.processingEnd});
 }).observe({type: 'event', buffered: true, durationThreshold: 16});
+// Long Animation Frames (Chrome 123+) : quels scripts ont occupé l'image où l'interaction attendait.
+try {
+  new PerformanceObserver(list => {
+    for (const f of list.getEntries()) window.__loaf.push({start: f.startTime, end: f.startTime + f.duration,
+      render: f.renderStart ? Math.round(f.startTime + f.duration - f.renderStart) : 0,
+      scripts: (f.scripts || []).map(x => ({src: (x.sourceURL || '').split('/').pop().split('?')[0],
+        fn: x.sourceFunctionName || '', invoker: x.invoker || '', ms: Math.round(x.duration),
+        layout: Math.round(x.forcedStyleAndLayoutDuration || 0)}))});
+  }).observe({type: 'long-animation-frame', buffered: true});
+} catch (e) {}
 """
 
 
@@ -70,6 +81,8 @@ async def _one_run(base_url: str, steps: list[dict], cpu_slowdown: int) -> list[
                         if e["id"]:
                             by_id[e["id"]] = max(by_id.get(e["id"], 0), e["duration"])
                     res["ms"] = round(max(by_id.values())) if by_id else 16
+                    if by_id:
+                        res["diag"] = _diagnose(evts, await page.evaluate("window.__loaf"), max(by_id, key=by_id.get))
                 except Exception as e:  # noqa: BLE001
                     res["error"] = str(e).splitlines()[0][:160]
                 finally:
@@ -77,6 +90,42 @@ async def _one_run(base_url: str, steps: list[dict], cpu_slowdown: int) -> list[
                 out.append(res)
         finally:
             await browser.close()
+    return out
+
+
+def _diagnose(evts: list[dict], loafs: list[dict], worst_id: int) -> dict:
+    """Découpe la pire interaction comme Chrome (attente, traitement, affichage) et nomme les scripts en cause."""
+    es = [e for e in evts if e["id"] == worst_id]
+    start = min(e["start"] for e in es)
+    end = max(e["start"] + e["duration"] for e in es)
+    pstart = min(e["pstart"] for e in es)
+    pend = max(e["pend"] for e in es)
+    scripts: dict = {}
+    for f in loafs:
+        if f["end"] < start or f["start"] > end:
+            continue
+        for x in f["scripts"]:
+            key = (x["src"] or "inline", x["fn"] or x["invoker"])
+            cur = scripts.setdefault(key, {"script": key[0], "fonction": key[1], "ms": 0, "layout_force_ms": 0})
+            cur["ms"] += x["ms"]
+            cur["layout_force_ms"] += x["layout"]
+    top = sorted(scripts.values(), key=lambda v: -v["ms"])[:4]
+    return {"attente_ms": round(pstart - start), "traitement_ms": round(pend - pstart),
+            "affichage_ms": round(end - pend), "scripts": [t for t in top if t["ms"] >= 5]}
+
+
+def _advice(d: dict) -> str:
+    parts = {"attente": d["attente_ms"], "traitement": d["traitement_ms"], "affichage": d["affichage_ms"]}
+    worst = max(parts, key=parts.get)
+    tip = {"attente": "le fil principal était déjà occupé (script au chargement, minuteur) : découpe ou diffère ce travail",
+           "traitement": "le gestionnaire d'événement est trop long : fais le minimum, affiche, puis cède la main "
+                         "(scheduler.yield / setTimeout) pour le reste ; évite les lectures de mise en page dans une boucle",
+           "affichage": "le rendu qui suit est trop lourd : trop de DOM modifié d'un coup, styles/layout coûteux ; "
+                        "limite ce qui change à l'écran (pagination, content-visibility, transform plutôt que layout)"}[worst]
+    out = f"attente {d['attente_ms']} ms + traitement {d['traitement_ms']} ms + affichage {d['affichage_ms']} ms → surtout {worst} : {tip}"
+    for t in d.get("scripts", []):
+        out += f"\n    · {t['script']} {t['fonction']} : {t['ms']} ms" + (
+            f" dont {t['layout_force_ms']} ms de mise en page forcée" if t["layout_force_ms"] >= 5 else "")
     return out
 
 
@@ -89,8 +138,10 @@ async def measure_interactions(base_url: str, steps: list[dict], runs: int = 3, 
     for i, step in enumerate(steps):
         vals = [r[i]["ms"] for r in all_runs if r[i]["ms"] is not None]
         errs = [r[i]["error"] for r in all_runs if r[i]["error"]]
+        diags = [r[i]["diag"] for r in all_runs if r[i].get("diag")]
         merged.append({"step": _label(step), "ms": round(statistics.median(vals)) if vals else None,
-                       "error": errs[0] if errs and not vals else None})
+                       "error": errs[0] if errs and not vals else None,
+                       **({"diag": diags[len(diags) // 2]} if diags else {})})
     ok = [m["ms"] for m in merged if m["ms"] is not None]
     return {"steps": merged, "inp_ms": max(ok) if ok else None, "cpu_slowdown": cpu_slowdown}
 
@@ -113,8 +164,13 @@ def describe(m: dict | None) -> str:
         return ""
     lines = [f"Réactivité (INP en labo, processeur ralenti ×{m['cpu_slowdown']}) : pire interaction "
              f"{m['inp_ms']} ms (bon : ≤ 200 ms)."]
-    lines += [f"- {s['step']} : {s['ms']} ms" if s["ms"] is not None else f"- {s['step']} : échec ({s['error']})"
-              for s in m["steps"]]
+    for s in m["steps"]:
+        if s["ms"] is None:
+            lines.append(f"- {s['step']} : échec ({s['error']})")
+            continue
+        lines.append(f"- {s['step']} : {s['ms']} ms")
+        if s.get("diag") and s["ms"] > 200:
+            lines.append("  " + _advice(s["diag"]))
     return "\n".join(lines)
 
 

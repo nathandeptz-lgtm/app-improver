@@ -22,6 +22,27 @@ Découpe le LCP en 4 phases (trace Chrome DevTools) et attaque la plus longue :
 - Gestionnaires d'événements : pas de mise en page forcée (lecture puis écriture du DOM en boucle),
   `debounce` des saisies, virtualiser les longues listes.
 
+- **Lis le diagnostic de `measure_interactions`** avant de toucher au code : il découpe la pire
+  interaction comme Chrome (attente / traitement / affichage) et nomme le script et la fonction
+  responsables (Long Animation Frames). Attente longue → le fil principal était occupé avant le clic
+  (script au chargement, minuteur). Traitement long → le gestionnaire. Affichage long → trop de DOM
+  modifié ou de mise en page : `content-visibility: auto` sur les longues listes, pagination, ne
+  remplacer que ce qui change.
+- Céder la main dans un gestionnaire : afficher d'abord le retour visuel, puis le reste :
+  `await (globalThis.scheduler?.yield?.() ?? new Promise(r => setTimeout(r, 0)))`.
+
+## Navigations instantanées (sites multipages uniquement)
+- **Speculation Rules** : `<script type="speculationrules">` avec une règle de document
+  `{"prefetch": [{"where": {"href_matches": "/*"}, "eagerness": "moderate"}]}` (prefetch d'abord, plus
+  sûr ; prerender seulement pour des pages sans état). Exclure tout lien qui change un état
+  (déconnexion, panier, `?add-to-cart`, admin) : `{"not": {"href_matches": "/logout"}}` et sa variante
+  `/logout/*`. Sans effet sur une appli monopage (pas de nouvelle navigation). Ignoré sans risque par
+  les navigateurs qui ne le gèrent pas.
+- **Cache avant/arrière (bfcache)** : retour arrière instantané si la page est éligible : pas de
+  gestionnaire `unload` (utiliser `pagehide`), pas de `Cache-Control: no-store` sur les pages publiques,
+  fermer les connexions (WebSocket, IndexedDB) dans `pagehide`. L'audit Lighthouse `bf-cache` liste
+  les blocages.
+
 ## CLS (stabilité)
 - `width`/`height` ou `aspect-ratio` sur images, vidéos, iframes, emplacements de pub.
 - Réserver la place des contenus injectés (bannières cookies, toasts) ; animer `transform`, pas `top`.

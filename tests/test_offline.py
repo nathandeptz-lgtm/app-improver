@@ -238,3 +238,28 @@ def test_repair_prompt():
     from app_improver.prompts import repair_prompt
     p = repair_prompt("build", ["`/en/` : FCP en hausse"], ["test"], "page Contact")
     assert "FCP en hausse" in p and "page Contact" in p and "test" in p and "sans annuler" in p
+
+
+def test_keyboard_audit():
+    import asyncio
+    from playwright.async_api import async_playwright
+    from app_improver.keyboard import keyboard_audit, summary
+
+    async def run():
+        async with async_playwright() as p:
+            try:
+                b = await p.chromium.launch()
+            except Exception:  # noqa: BLE001
+                b = await p.chromium.launch(channel="chrome")
+            pg = await b.new_page()
+            await pg.set_content('<button>A</button><span onclick="1">Faux bouton</span>'
+                                 '<button style="outline:none">C</button><input id="q">')
+            k = await keyboard_audit(pg)
+            await pg.set_content('<input id="seul">')
+            k2 = await keyboard_audit(pg)
+            await b.close()
+            return k, k2
+    k, k2 = asyncio.run(run())
+    assert k["unreachable_clickables"]["count"] == 1
+    assert k["focus_invisible_count"] == 1 and not k["keyboard_trap"]
+    assert not k2["keyboard_trap"] and summary(k2) == []

@@ -204,7 +204,8 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
     @tool(
         "check_accessibility",
         "Audit d'accessibilité complet avec axe-core (le moteur de référence, plus exhaustif que "
-        "Lighthouse) : violations WCAG 2.2 A/AA classées par impact, avec les éléments fautifs.",
+        "Lighthouse) : violations WCAG 2.2 A/AA classées par impact, avec les éléments fautifs, plus un "
+        "parcours réel au clavier (Tab) : éléments cliquables inaccessibles, focus invisible ou masqué, piège.",
         {"type": "object", "properties": {"page": {"type": "string"}, "width": {"type": "integer"}},
          "required": ["page"]},
     )
@@ -227,6 +228,11 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
                 "() => axe.run(document, {runOnly: {type: 'tag', values: "
                 "['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa','best-practice']}})"
             )
+            try:
+                from .keyboard import keyboard_audit, summary as kb_summary
+                kb = await keyboard_audit(pg)
+            except Exception as e:  # noqa: BLE001
+                kb, kb_summary = {"error": str(e)[:120]}, (lambda k: [])
             await browser.close()
         order = {"critical": 0, "serious": 1, "moderate": 2, "minor": 3}
         viol = sorted(res["violations"], key=lambda v: order.get(v.get("impact"), 4))
@@ -234,8 +240,11 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
             "id": v["id"], "impact": v.get("impact"), "help": v["help"], "count": len(v["nodes"]),
             "examples": [{"target": n["target"], "html": n["html"][:160]} for n in v["nodes"][:3]],
         } for v in viol]
-        state.setdefault("axe", {})[args["page"]] = len(viol)
-        return _text(json.dumps({"violations": out, "passes": len(res["passes"])}, ensure_ascii=False, indent=1))
+        kb_issues = kb_summary(kb) if "error" not in kb else []
+        state.setdefault("axe", {})[args["page"]] = len(viol) + len(kb_issues)
+        return _text(json.dumps({"violations": out, "passes": len(res["passes"]),
+                                 "clavier (parcours avec Tab, que axe ne fait pas)": kb_issues or kb},
+                                ensure_ascii=False, indent=1))
 
     @tool(
         "design_profile",
