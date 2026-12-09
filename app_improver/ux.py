@@ -362,11 +362,15 @@ def summary(a: dict | None, limit: int = 25) -> str:
     return "\n".join(lines)
 
 
-def describe(a: dict | None) -> str:
+def describe(a: dict | None, fix: bool = True) -> str:
     if not a:
         return ""
     n = len(issues(a))
-    return (f"Contrôle interface et fonctions au départ (outil ux_check) : {n} défaut(s).\n{summary(a)}\n"
+    head = f"Contrôle interface et fonctions au départ (outil ux_check) : {n} défaut(s).\n{summary(a)}\n"
+    if not fix:
+        return head + ("Vérifie chaque constat dans le code (cause exacte, fichier:ligne) et reporte-le dans les "
+                       "findings, avec les fonctions qui manquent (guide fonctionnalites.md).") if n else ""
+    return (head +
             "À FAIRE dans cette passe : corrige d'abord ce qui est cassé (fonctions, haute), puis la mise "
             "en page. Un commit par défaut. Pour un bouton qui ne fait rien, cherche ce qu'il devait faire "
             "(libellé, code mort, gestionnaire manquant) avant de le brancher ou de le retirer ; ne retire "

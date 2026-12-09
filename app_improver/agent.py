@@ -475,7 +475,7 @@ async def run_agent(
             "measure_interactions." if inp_before else "",
             "Contrôle SEO technique au départ (outil seo_check) :\n" + seo_summary(seo_before, 25) if seo_before else "",
             security_describe(sec_before),
-            ux_describe(ux_before),
+            ux_describe(ux_before, fix=mode not in ("audit", "review")),
             (f"Téléphone d'entrée de gamme en 3G lente ({slow_before['page']}) : premier affichage {slow_before['FCP_s']} s, "
              f"plus gros élément {slow_before['LCP_s']} s. Le poids des pages et le nombre d'allers-retours réseau "
              "y comptent bien plus qu'en 4G.") if slow_before else "",

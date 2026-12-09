@@ -16,8 +16,9 @@ devtools_mcp = false
 max_budget_usd = 5.0
 max_changes = 8
 [guardrails]
-protected_paths = [".env", "check.py", "check_recherche.py", "_serve.py", ".app-improver.toml"]
+protected_paths = [".env", "check.py", "check_recherche.py", "check_audit.py", "_serve.py", ".app-improver.toml"]
 
 [bench]
 build_description = "Fonction demandée par l'équipe : sur le tableau des tâches, ajoute une recherche par nom (champ de type search, libellé « Rechercher ») et un filtre par personne (liste déroulante, libellé « Personne »). Les deux se combinent, sont gardés dans l'URL (lien partageable, rechargement) et une recherche sans résultat affiche « Aucune tâche ne correspond » avec un bouton pour tout réafficher. Lisible sur mobile."
 build_check = "python3 check_recherche.py"
+audit_check = "python3 check_audit.py"
