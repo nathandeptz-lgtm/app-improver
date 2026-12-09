@@ -145,6 +145,14 @@ tableau de bord React) × 3 modèles. Lancer : workflow « bench » ou `app-impr
 - **Haiku 5.5** : le moins cher, mais lent et faible sur la perf d'une appli React (78 → 79 au lieu de 100).
   À réserver à `audit` ou aux petits sites statiques.
 
+**Revanche de Haiku sur le banc difficile (cycle 16, 9 déc. 2026)** : avec les garde-fous actuels,
+Haiku 5.5 tient sur les 7 tâches difficiles (score moyen 43,0 contre ≈ 44 pour Sonnet, 0 régression,
+0 test cassé, critères de création d'écran tenus). Il reste un peu derrière sur la profondeur
+(recettes 32,9 contre ≈ 37 ; tri de l'épicerie 656 → 296 ms, encore lent), et il ne coûte pas moins
+cher au final (0,24 $ par tâche en moyenne, à cause de passes plus longues). Sonnet reste donc le
+choix par défaut ; Haiku est une option valable si vos quotas Sonnet sont pris
+(`model = "claude-haiku-5-5"`).
+
 Réglage issu du banc : sur la boutique, deux modèles ont fait tomber le JavaScript à 0 Ko. Les scores
 montent, mais c'est le signe qu'un script a pu être retiré au lieu d'être allégé. L'agent compare
 désormais le texte visible et les éléments interactifs avant/après ; toute disparition bloque la PR.
