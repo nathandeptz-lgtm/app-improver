@@ -88,6 +88,12 @@ def describe(sec: dict | None) -> str:
     for key, where in (("headers", "appli locale"), ("headers_public", "site public")):
         if sec.get(key):
             lines.append(f"- en-têtes absents ({where}) : " + "; ".join(i["detail"] for i in sec[key]))
+    if n and (n["critical"] or n["high"]):
+        lines.append("À FAIRE dans cette passe (commit séparé) : supprime les failles critiques et hautes des "
+                     "dépendances de production. Monte la version du paquet en cause vers la version corrigée "
+                     "(`npm audit` la donne ; `npm install paquet@version` met aussi package-lock.json à jour), "
+                     "ou retire le paquet s'il n'est plus utilisé. Vérifie ensuite avec `npm audit --omit=dev` "
+                     "et les tests. Si la seule correction est une version majeure, signale-le dans follow_ups.")
     lines.append("Corrige une faille de dépendance par une mise à jour mineure/corrective quand elle existe "
                  "(npm audit fix sans --force), tests à l'appui. Les en-têtes se règlent dans la config "
                  "du serveur ou de l'hébergeur (next.config headers(), vercel.json, netlify.toml, _headers, "

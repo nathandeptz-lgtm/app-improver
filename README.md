@@ -286,6 +286,23 @@ premier rechargement), gardé le hors connexion, et fait passer la perf de 53-67
 Seule alerte : +1,3 Ko de JavaScript pour le correctif, signalé à tort comme régression ; le seuil du
 contrôle de poids est désormais max(2 Ko, 3 %).
 
+## Bilan client, sécurité, 3G, suivi terrain (v0.12)
+
+- **Bilan avant/après lisible** : chaque passe écrit `.app-improver/bilan.html`, une page autonome et
+  imprimable en mots simples (vitesse, accessibilité, référencement, réactivité, téléphone lent, ce qui a
+  été fait, points à surveiller), à montrer à un client. Tous les chiffres viennent des mesures
+  indépendantes.
+- **Sécurité de base** (sans IA) : failles connues des dépendances de production (`npm audit`) et
+  en-têtes de sécurité HTTP (CSP, nosniff, Referrer-Policy, HSTS sur le site public, anti-cadre). Une PR
+  qui ajoute une faille critique ou haute est bloquée ; l'agent doit corriger celles qui existent.
+  Réglage `security = false`.
+- **Téléphone lent en 3G lente** (processeur ×6, 400 kbit/s) : une mesure avant/après de la page
+  principale. Au banc : site de voyages 74 s → 2 s pour le plus gros élément ; espace client 11,6 → 4,8 s.
+  Réglage `slow_mobile = false`.
+- **Suivi chez les vrais visiteurs** : `app-improver suivi [--depuis AAAA-MM-JJ]` compare les données
+  terrain de Chrome (historique CrUX, p75 sur 28 jours, mobile) avant et après la dernière PR fusionnée.
+  Nécessite `CRUX_API_KEY` (gratuite) et assez de trafic.
+
 ## Ce que la recherche web a apporté (v0.11, 9 déc. 2026)
 
 - **Pourquoi un clic est lent, pas seulement combien.** `measure_interactions` découpe la pire
