@@ -44,6 +44,7 @@ max_turns      = 120
 max_budget_usd = 10.0    # l'agent s'arrête au-delà
 max_changes    = 5       # améliorations max par PR
 repair_round   = true    # si les garde-fous trouvent une régression, l'agent la corrige avant la PR
+ux             = true    # interface (mise en page mobile/bureau) et fonctions (boutons, liens, erreurs) sans IA
 security       = true    # failles connues des dépendances + en-têtes de sécurité
 slow_mobile    = true    # mesure « téléphone lent en 3G lente » avant/après
 

@@ -19,7 +19,7 @@ from .interactions import describe as inp_describe, measure_interactions as _mea
 from .seo import seo_audit, summary_for_agent
 
 SERVER_NAME = "improver"
-READ_ONLY_BASENAMES = ("measure_performance", "screenshot", "check_accessibility", "bundle_report", "seo_check", "measure_interactions", "web_guidance",
+READ_ONLY_BASENAMES = ("measure_performance", "ux_check", "screenshot", "check_accessibility", "bundle_report", "seo_check", "measure_interactions", "web_guidance",
                        "design_profile", "run_checks")
 TOOL_BASENAMES = READ_ONLY_BASENAMES + ("restart_app", "commit_change", "undo_last_change")
 TOOL_NAMES = [f"mcp__{SERVER_NAME}__{n}" for n in TOOL_BASENAMES]
@@ -88,6 +88,10 @@ async def _launch(p):
     try:
         return await p.chromium.launch()
     except Exception:  # Chromium de Playwright absent : on prend Chrome installé
+        import os
+        path = os.environ.get("APP_IMPROVER_CHROMIUM", "/opt/pw-browsers/chromium")
+        if os.path.exists(path):
+            return await p.chromium.launch(executable_path=path)
         return await p.chromium.launch(channel="chrome")
 
 
@@ -395,6 +399,23 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
                      "\nTous : " + "; ".join(f"{c} : {', '.join(ids)}" for c, ids in guidance.INDEX.items()))
 
     @tool(
+        "ux_check",
+        "Contrôle interface et fonctions sans IA, en mobile (390 px) et bureau (1280 px) : défilement "
+        "horizontal, textes qui se chevauchent ou coupés, images cassées/déformées, cibles tactiles < 24 px, "
+        "système de design dispersé ; erreurs JavaScript, requêtes en échec, liens internes morts, boutons "
+        "qui ne font rien ou qui plantent, chargements bloqués, formulaires sans bouton d'envoi. "
+        "Relance-le après chaque correction d'interface ou de fonction.",
+        {"type": "object", "properties": {"pages": {"type": "array", "items": {"type": "string"},
+                                                    "description": "Par défaut, toutes les pages suivies"}}},
+    )
+    async def ux_check(args):
+        if not runner.is_up():
+            return _err(f"L'appli ne répond pas sur {cfg.url}. Appelle restart_app d'abord.")
+        from . import ux
+        a = await ux.ux_audit(cfg.url, args.get("pages") or cfg.pages)
+        return _text(f"{len(ux.issues(a))} défaut(s).\n" + ux.summary(a, 40))
+
+    @tool(
         "undo_last_change",
         "Annule les modifications non enregistrées (si dirty=true) ou, sinon, le dernier commit créé "
         "par commit_change. À utiliser quand une piste n'apporte rien ou casse quelque chose.",
@@ -413,7 +434,7 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         state.setdefault("reverted", []).append(last)
         return _text(f"Commit {last['sha']} ({last['message']}) annulé.")
 
-    return [measure_performance, screenshot, check_accessibility, bundle_report, seo_check, measure_interactions, web_guidance, design_profile, run_checks,
+    return [measure_performance, ux_check, screenshot, check_accessibility, bundle_report, seo_check, measure_interactions, web_guidance, design_profile, run_checks,
             restart_app, commit_change, undo_last_change]
 
 

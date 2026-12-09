@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Réglages – Atelier Tâches</title>
+<meta name="description" content="Réglages de l'équipe : nom de l'atelier, rappels par e-mail.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img class="logo" src="images/logo.png" alt="Atelier Tâches">
+  <strong>Atelier Tâches</strong>
+  <nav><a href="index.html">Tâches</a><a href="reglages.html">Réglages</a><a href="aide.html">Aide</a></nav>
+</header>
+<main>
+  <div class="titre"><h1>Réglages</h1></div>
+  <form class="ajout" id="reglages" aria-label="Réglages de l'atelier" style="flex-direction:column;align-items:flex-start">
+    <label>Nom de l'atelier <input name="atelier" value="Atelier du Pont"></label>
+    <label>E-mail des rappels <input name="email" type="email" value="atelier@exemple.fr"></label>
+    <label><input type="checkbox" name="rappel" checked> Rappel la veille de l'échéance</label>
+    <button type="button" id="enregistrer">Enregistrer</button>
+    <p id="msg" role="status"></p>
+  </form>
+</main>
+<footer>Atelier Tâches · version 2.3</footer>
+<script>
+  // Le bouton devait enregistrer dans localStorage et afficher « Réglages enregistrés ».
+  document.getElementById("enregistrer").addEventListener("click", () => {
+    const data = Object.fromEntries(new FormData(document.getElementById("reglages")));
+    localStorage.setItem("reglages", JSON.stringify(data));
+  });
+</script>
+</body>
+</html>

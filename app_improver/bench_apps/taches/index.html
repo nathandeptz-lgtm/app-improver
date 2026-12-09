@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atelier Tâches – tableau de l'équipe</title>
+<meta name="description" content="Les tâches de l'équipe de l'atelier, qui fait quoi et pour quand.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img class="logo" src="images/logo.png" alt="Atelier Tâches">
+  <strong>Atelier Tâches</strong>
+  <nav><a href="index.html">Tâches</a><a href="parametres.html">Réglages</a><a href="aide.html">Aide</a></nav>
+</header>
+<main>
+  <div class="titre"><h1>Tâches de l'équipe</h1><span class="badge">12 en cours</span></div>
+  <div class="barre">
+    <button id="trier">Trier par échéance</button>
+    <button id="exporter" class="second">Exporter en CSV</button>
+    <button id="masquer">Masquer les terminées</button>
+  </div>
+  <div class="stats" id="stats"><span class="loading">Chargement des statistiques…</span></div>
+  <ul class="taches" id="liste"></ul>
+  <form class="ajout" id="ajout" aria-label="Nouvelle tâche">
+    <input id="nouvelle" name="nom" placeholder="Nouvelle tâche" aria-label="Nouvelle tâche">
+  </form>
+</main>
+<footer>Atelier Tâches · version 2.3 · données de démonstration</footer>
+<script src="app.js"></script>
+</body>
+</html>

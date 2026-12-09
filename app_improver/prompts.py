@@ -105,8 +105,13 @@ REPORT_SCHEMA = {
 def system(playbook_dir: str) -> str:
     names = {"performance": "performance (LCP, TBT/INP, CLS, réseau, par framework)",
              "interface": "interface et design (hiérarchie, espacements, états, anti-UI générique)",
+             "fonctionnalites": "fonctions cassées à réparer et fonctions attendues qui manquent",
              "accessibilite": "accessibilité WCAG 2.2 AA", "seo": "SEO technique"}
     lines = "\n".join(f"- {playbook_dir}/{k}.md : {v}" for k, v in names.items())
+    lines += ("\n- outil ux_check : constats mesurés sur l'interface (mise en page mobile et bureau, chevauchements, "
+              "cibles tactiles, cohérence du design) et sur les fonctions (boutons sans effet ou qui plantent, liens "
+              "morts, erreurs JavaScript, chargements bloqués). Pars de ses constats plutôt que d'une impression "
+              "sur une capture ; une PR qui ajoute un de ces défauts est bloquée")
     lines += ("\n- outil web_guidance : guides officiels et à jour de l'équipe Chrome (avec compatibilité "
               "navigateurs) ; consulte-le avant d'employer une API récente ou quand le guide local ne suffit pas")
     return SYSTEM.replace("{playbooks}", lines)
@@ -141,7 +146,9 @@ def audit_prompt(cfg: AppConfig, focus: str, extra: str = "") -> str:
         "Mesure chaque page, regarde l'interface en mobile et desktop, lis le code concerné, et "
         "produis la liste des problèmes classés par gravité, chacun avec sa preuve et le correctif "
         "que tu proposerais, et le gain attendu. `changes` reste vide. Lance run_checks pour savoir où "
-        "en sont les tests."
+        "en sont les tests. Couvre aussi les fonctions : celles qui sont cassées (ux_check) et celles qui "
+        "manquent vraiment à ces écrans (guide fonctionnalites.md), en findings `fonctionnalite`, chacune "
+        "avec l'écran concerné et ce qu'elle apporterait à l'utilisateur."
     )
 
 
@@ -149,9 +156,9 @@ def improve_prompt(cfg: AppConfig, focus: str, extra: str = "", selected: list[d
                    target_goal: str = "") -> str:
     target = {
         "perf": "la performance (Core Web Vitals, poids, temps de chargement)",
-        "ui": "l'interface et l'accessibilité",
+        "ui": "l'interface (mise en page, ergonomie, cohérence du design), les fonctions cassées et l'accessibilité",
         "seo": "le SEO technique (balises, structure, données structurées) sans dégrader le reste",
-        "both": "la performance, l'interface et le SEO technique, en commençant par ce qui a le plus "
+        "both": "la performance, l'interface, les fonctions cassées et le SEO technique, en commençant par ce qui a le plus "
                 "d'impact (un site non indexable passe avant un gain de quelques points)",
     }[focus]
     return (

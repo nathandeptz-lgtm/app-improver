@@ -1,0 +1,384 @@
+"""Interface et fonctions : ce que Lighthouse et axe ne voient pas, mesuré sans IA.
+
+Deux contrôles, page par page, en mobile (390 px) et en bureau (1280 px) :
+
+* **Interface** (`ui_audit`) : défilement horizontal, éléments qui débordent de l'écran, textes qui se
+  chevauchent ou sont coupés, texte trop petit sur mobile, cibles tactiles trop petites (WCAG 2.5.8),
+  lignes trop longues, images cassées ou déformées, et cohérence du système de design (nombre de tailles
+  de texte, de polices, de rayons, de couleurs d'accent).
+* **Fonctions** (`functional_audit`) : erreurs JavaScript au chargement, requêtes en échec, liens
+  internes morts, boutons qui ne font rien ou qui plantent quand on clique, chargements qui ne se
+  terminent jamais, formulaires sans bouton d'envoi.
+
+Les études sur la critique d'interface par IA (UICrit, 2024) montrent que l'avis « à l'œil » d'un
+modèle seul est souvent faux (13 % de critiques valides sans exemples). On donne donc à l'agent des
+constats mesurés, avec l'élément en cause, avant toute retouche visuelle ; la capture d'écran sert à
+vérifier, pas à deviner. Le contrôle sert aussi de garde-fou : une PR qui ajoute un défaut est bloquée.
+"""
+from __future__ import annotations
+
+import asyncio
+import re
+from urllib.parse import urljoin, urlparse
+
+from . import auth
+
+UI_JS = r"""
+([mobile, W]) => {
+  const out = {};
+  const vis = el => { const s = getComputedStyle(el); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return false;
+                      const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const name = el => (el.tagName.toLowerCase() + (el.id ? '#' + el.id : (el.classList[0] ? '.' + el.classList[0] : ''))
+                      + ' « ' + (el.innerText || el.getAttribute('aria-label') || el.alt || '').trim().replace(/\s+/g, ' ').slice(0, 30) + ' »');
+  const all = [...document.querySelectorAll('body *')].filter(vis);
+
+  out.horizontal_scroll = document.scrollingElement.scrollWidth > W + 1;
+  // Éléments qui débordent à droite (on garde le plus haut de chaque branche)
+  const over = all.filter(el => { const r = el.getBoundingClientRect(); return r.right > W + 2 && r.width < 4 * W; })
+                  .filter(el => !el.closest('[style*="overflow"], pre, code, table, [class*="carousel"], [class*="slider"]') ||
+                                getComputedStyle(el.parentElement || el).overflowX === 'visible');
+  out.overflowing = over.filter(el => !over.includes(el.parentElement)).slice(0, 5).map(name);
+
+  // Feuilles de texte
+  const leaves = all.filter(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim().length > 1)).slice(0, 600);
+
+  // Texte coupé sans ellipse ni moyen de le lire en entier
+  out.clipped_text = leaves.filter(el => { const s = getComputedStyle(el);
+      return /hidden|clip/.test(s.overflow + s.overflowX + s.overflowY) && s.textOverflow !== 'ellipsis' && !el.title &&
+             !s.webkitLineClamp?.match(/^\d/) && (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 4); })
+    .slice(0, 5).map(name);
+
+  // Textes qui se chevauchent (deux feuilles distinctes, recouvrement > 30 % de la plus petite)
+  const rects = leaves.map(el => [el, el.getBoundingClientRect()]).filter(([, r]) => r.top < 4000);
+  const overlaps = [];
+  for (let i = 0; i < rects.length && overlaps.length < 5; i++) for (let j = i + 1; j < rects.length && overlaps.length < 5; j++) {
+    const [a, ra] = rects[i], [b, rb] = rects[j];
+    if (a.contains(b) || b.contains(a)) continue;
+    const pa = getComputedStyle(a).position, pb = getComputedStyle(b).position;
+    if (/fixed|sticky/.test(pa + pb)) continue;  // un bandeau collant recouvre par conception pendant le défilement
+    const x = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), y = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+    if (x > 2 && y > 2 && x * y > 0.3 * Math.min(ra.width * ra.height, rb.width * rb.height)) overlaps.push(name(a) + ' ↔ ' + name(b));
+  }
+  out.overlapping_text = overlaps;
+
+  // Texte trop petit sur mobile
+  out.small_text = mobile ? leaves.filter(el => parseFloat(getComputedStyle(el).fontSize) < 12 && !el.closest('sup,sub,small,footer,[role=contentinfo]'))
+                                  .slice(0, 5).map(name) : [];
+
+  // Cibles tactiles (WCAG 2.5.8 : 24×24 px, ou 24 px d'espace autour ; on vérifie la taille seule, hors liens dans le texte)
+  const targets = all.filter(el => el.matches('a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=tab],[role=checkbox]') &&
+                                    !el.closest('[disabled],[aria-disabled="true"]'));
+  const inline = el => el.tagName === 'A' && getComputedStyle(el).display === 'inline' && (el.parentElement?.innerText || '').length > (el.innerText || '').length + 20;
+  // Exception d'espacement de 2.5.8 : une petite cible passe si un cercle de 24 px centré sur elle ne touche aucune autre cible.
+  const boxes = targets.map(el => [el, el.getBoundingClientRect()]);
+  const near = (el, r) => { const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    return boxes.some(([o, q]) => o !== el && !o.contains(el) && !el.contains(o) &&
+      Math.hypot(Math.max(q.left - cx, 0, cx - q.right), Math.max(q.top - cy, 0, cy - q.bottom)) < 12); };
+  out.small_targets = targets.filter(el => { if ((el.type === 'checkbox' || el.type === 'radio') && el.labels?.length) return false;
+                                              const r = el.getBoundingClientRect(); return (r.width < 24 || r.height < 24) && !inline(el) && near(el, r); })
+                         .slice(0, 6).map(name);
+
+  // Lignes trop longues (au-delà d'environ 90 caractères, la lecture fatigue)
+  out.long_lines = mobile ? [] : leaves.filter(el => el.matches('p,li,dd,blockquote') &&
+      el.getBoundingClientRect().width / (parseFloat(getComputedStyle(el).fontSize) * 0.5) > 95 && (el.innerText || '').length > 200).slice(0, 3).map(name);
+
+  // Images cassées ou déformées
+  const imgs = [...document.images].filter(vis);
+  out.broken_images = imgs.filter(i => i.complete && i.naturalWidth === 0).slice(0, 5).map(i => i.getAttribute('src'));
+  out.distorted_images = imgs.filter(i => { if (!i.naturalWidth) return false; const r = i.getBoundingClientRect(); const s = getComputedStyle(i);
+      if (s.objectFit !== 'fill' || r.width < 24 || i.src.endsWith('.svg')) return false;
+      return Math.abs((r.width / r.height) / (i.naturalWidth / i.naturalHeight) - 1) > 0.08; }).slice(0, 5).map(i => i.getAttribute('src'));
+
+  // Cohérence du système de design
+  const tally = f => { const m = new Map(); leaves.forEach(el => { const v = f(getComputedStyle(el)); if (v) m.set(v, (m.get(v) || 0) + 1); }); return m; };
+  const sig = m => [...m.entries()].filter(([, n]) => n >= 2).length;  // une valeur vue une seule fois est souvent un cas à part
+  const sizes = tally(s => s.fontSize), fams = tally(s => s.fontFamily.split(',')[0].replace(/["']/g, '').trim());
+  const radii = new Map(); all.forEach(el => { const s = getComputedStyle(el); if (s.borderRadius !== '0px' && !s.borderRadius.includes('%') && !s.borderRadius.startsWith('9'))
+                                                radii.set(s.borderRadius, (radii.get(s.borderRadius) || 0) + 1); });
+  const accents = new Map(); targets.forEach(el => { const c = getComputedStyle(el).backgroundColor; const m = c.match(/\d+/g);
+      if (!m || (m[3] !== undefined && +m[3] === 0)) return; const [r, g, b] = m.map(Number); if (Math.max(r, g, b) - Math.min(r, g, b) < 30) return;
+      accents.set(c, (accents.get(c) || 0) + 1); });
+  out.design = {font_sizes: sig(sizes), fonts: fams.size, radii: sig(radii), button_colors: accents.size};
+  return out;
+}
+"""
+
+# Libellés à ne jamais cliquer pendant l'exploration : on travaille sur une copie de test, mais une
+# déconnexion ou une suppression fausserait la suite du parcours.
+RISKY = re.compile(r"supprim|effac|delete|remove|retir|déconn|deconn|logout|log out|sign out|quitter|payer|pay|acheter|"
+                   r"commander|valider la commande|envoyer|send|vider|reset|réinitialis", re.I)
+
+FUNC_JS = r"""
+() => {
+  const vis = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
+                      return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const label = el => (el.innerText || el.getAttribute('aria-label') || el.title || el.value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  const buttons = [...document.querySelectorAll('button, [role=button], a[href="#"], a[href^="javascript"]')]
+    .filter(el => vis(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && !(el.closest('form') && el.type !== 'button'))
+    .map((el, i) => { el.setAttribute('data-aiu', i); return {id: i, label: label(el)}; });
+  const links = [...new Set([...document.querySelectorAll('a[href]')].map(a => a.href))];
+  const forms = [...document.querySelectorAll('form')].filter(vis).map(f => ({
+    name: f.getAttribute('aria-label') || f.id || f.getAttribute('action') || 'formulaire',
+    has_submit: !!f.querySelector('button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]') }));
+  const busy = [...document.querySelectorAll('[aria-busy=true], .spinner, .loading, .loader, [class*="skeleton"], [role=progressbar]')].filter(vis).length
+             + ([...document.querySelectorAll('body *')].some(el => vis(el) && el.children.length === 0 && /^(chargement|loading)\b/i.test((el.innerText || '').trim())) ? 1 : 0);
+  return {buttons, links, forms, busy};
+}
+"""
+
+OBSERVE_JS = """
+() => { window.__aiu = {mut: 0, t0: location.href};
+  new MutationObserver(l => { window.__aiu.mut += l.length; }).observe(document.documentElement,
+    {subtree: true, childList: true, attributes: true, characterData: true}); }
+"""
+
+
+async def _launch(p):
+    from .tools import _launch as launch
+    return await launch(p)
+
+
+def _url(base: str, page: str) -> str:
+    return base.rstrip("/") + (page if page.startswith("/") else "/" + page)
+
+
+async def ui_audit(base_url: str, pages: list[str], widths=(390, 1280)) -> dict:
+    from playwright.async_api import async_playwright
+    res: dict = {}
+    async with async_playwright() as p:
+        browser = await _launch(p)
+        try:
+            for w in widths:
+                ctx = await browser.new_context(viewport={"width": w, "height": 844 if w < 600 else 900},
+                                                has_touch=w < 600, **auth.context_options())
+                pg = await ctx.new_page()
+                for page in pages:
+                    try:
+                        await pg.goto(_url(base_url, page), wait_until="networkidle", timeout=45_000)
+                        await pg.wait_for_timeout(300)
+                        res.setdefault(page, {})["mobile" if w < 600 else "bureau"] = await pg.evaluate(UI_JS, [w < 600, w])
+                    except Exception as e:  # noqa: BLE001
+                        res.setdefault(page, {})["erreur"] = str(e).splitlines()[0][:160]
+                await ctx.close()
+        finally:
+            await browser.close()
+    return res
+
+
+async def _probe_button(ctx, url: str, bid: int, label: str) -> str | None:
+    """Clique un bouton sur une page fraîche ; renvoie un problème, ou None s'il fait quelque chose."""
+    pg = await ctx.new_page()
+    errors: list[str] = []
+    reqs: list[str] = []
+    pg.on("pageerror", lambda e: errors.append(str(e).splitlines()[0][:120]))
+    pg.on("dialog", lambda d: asyncio.ensure_future(d.dismiss()))
+    try:
+        await pg.goto(url, wait_until="networkidle", timeout=30_000)
+        await pg.evaluate(FUNC_JS)  # pose les mêmes repères data-aiu
+        await pg.evaluate(OBSERVE_JS)
+        pg.on("request", lambda r: reqs.append(r.url))
+        popups: list = []
+        on_popup = lambda pop: popups.append(pop)  # noqa: E731
+        ctx.on("page", on_popup)
+        errors.clear()  # seules comptent les erreurs déclenchées par le clic
+        el = pg.locator(f"[data-aiu='{bid}']")
+        if not await el.count():
+            return None
+        await el.first.click(timeout=4_000)
+        await pg.wait_for_timeout(700)
+        ctx.remove_listener("page", on_popup)
+        st = await pg.evaluate("() => ({mut: window.__aiu ? window.__aiu.mut : 1, moved: !window.__aiu || location.href !== window.__aiu.t0})")
+        if errors:
+            return f"le bouton « {label} » déclenche une erreur JavaScript : {errors[0]}"
+        if not st["mut"] and not st["moved"] and not reqs and not popups:
+            return f"le bouton « {label} » ne fait rien quand on clique"
+        return None
+    except Exception:  # noqa: BLE001  (bouton recouvert, page qui change : pas un défaut avéré)
+        return None
+    finally:
+        await pg.close()
+
+
+async def functional_audit(base_url: str, pages: list[str], max_buttons: int = 12, max_links: int = 60) -> dict:
+    from playwright.async_api import async_playwright
+    host = urlparse(base_url).netloc
+    res: dict = {"pages": {}, "dead_links": []}
+    all_links: set[str] = set()
+    async with async_playwright() as p:
+        browser = await _launch(p)
+        ctx = await browser.new_context(viewport={"width": 1280, "height": 900}, **auth.context_options())
+        try:
+            for page in pages:
+                url = _url(base_url, page)
+                pg = await ctx.new_page()
+                errs, failed = [], []
+                pg.on("pageerror", lambda e, errs=errs: errs.append(str(e).splitlines()[0][:140]))
+                pg.on("console", lambda m, errs=errs: errs.append("console : " + m.text[:140])
+                      if m.type == "error" and not m.text.startswith("Failed to load resource") else None)
+                pg.on("response", lambda r, failed=failed: failed.append(f"{r.status} {r.url}")
+                      if r.status >= 400 and urlparse(r.url).netloc == host and not r.url.endswith("favicon.ico") else None)
+                pg.on("requestfailed", lambda r, failed=failed: failed.append(f"échec {r.url}")
+                      if urlparse(r.url).netloc == host and not any(f.endswith(" " + r.url) for f in failed) else None)
+                try:
+                    await pg.goto(url, wait_until="networkidle", timeout=45_000)
+                    await pg.wait_for_timeout(2_500)
+                    info = await pg.evaluate(FUNC_JS)
+                except Exception as e:  # noqa: BLE001
+                    res["pages"][page] = {"erreur": str(e).splitlines()[0][:160]}
+                    await pg.close()
+                    continue
+                await pg.close()
+                for link in info["links"]:
+                    u = urlparse(link)
+                    if u.netloc == host and u.scheme in ("http", "https"):
+                        all_links.add(link.split("#")[0])
+                dead_buttons = []
+                for b in [b for b in info["buttons"] if not RISKY.search(b["label"])][:max_buttons]:
+                    issue = await _probe_button(ctx, url, b["id"], b["label"] or f"#{b['id']}")
+                    if issue:  # deuxième essai : un défaut doit se reproduire pour compter (pas de faux bloquant)
+                        issue = await _probe_button(ctx, url, b["id"], b["label"] or f"#{b['id']}")
+                    if issue:
+                        dead_buttons.append(issue)
+                res["pages"][page] = {
+                    "js_errors": list(dict.fromkeys(e for e in errs if "favicon" not in e))[:5],
+                    "failed_requests": list(dict.fromkeys(failed))[:5],
+                    "dead_buttons": dead_buttons[:6],
+                    "stuck_loading": bool(info["busy"]),
+                    "forms_without_submit": [f["name"] for f in info["forms"] if not f["has_submit"]][:3],
+                    "buttons_tested": min(len(info["buttons"]), max_buttons),
+                }
+        finally:
+            await ctx.close()
+            await browser.close()
+    # Liens internes morts (une requête par lien, cookie de session compris)
+    def status(link: str) -> str | None:
+        import urllib.error
+        import urllib.request
+        req = urllib.request.Request(link, headers={"User-Agent": "app-improver", **auth.headers()})
+        try:
+            with urllib.request.urlopen(req, timeout=15):  # noqa: S310 (appli locale)
+                return None
+        except urllib.error.HTTPError as e:
+            return f"{e.code} {urlparse(link).path or '/'}" if e.code >= 400 else None
+        except Exception:  # noqa: BLE001
+            return f"injoignable {urlparse(link).path or '/'}"
+    for link in sorted(all_links)[:max_links]:
+        st = await asyncio.to_thread(status, link)
+        if st:
+            res["dead_links"].append(st)
+    return res
+
+
+async def ux_audit(base_url: str, pages: list[str]) -> dict:
+    return {"interface": await ui_audit(base_url, pages), "fonctions": await functional_audit(base_url, pages)}
+
+
+# Seuils de cohérence : au-delà, le style part dans tous les sens (référence : échelles typographiques
+# usuelles de 5 à 7 tailles, une ou deux polices, deux ou trois rayons, une ou deux couleurs d'action).
+DESIGN_LIMITS = {"font_sizes": 8, "fonts": 3, "radii": 4, "button_colors": 3}
+
+
+def issues(a: dict | None) -> list[dict]:
+    """Liste à plat : {code, page, severity, detail}."""
+    if not a:
+        return []
+    out = []
+
+    def add(code, page, sev, detail):
+        out.append({"code": code, "page": page, "severity": sev, "detail": detail})
+
+    for page, by in (a.get("interface") or {}).items():
+        for vp, u in by.items():
+            if not isinstance(u, dict):
+                continue
+            where = f"{page} ({vp})"
+            if u.get("horizontal_scroll"):
+                add("ui_horizontal_scroll", where, "haute", "la page défile à l'horizontale" +
+                    (f" (déborde : {', '.join(u['overflowing'][:2])})" if u.get("overflowing") else ""))
+            for k, code, sev, txt in (("overlapping_text", "ui_overlap", "haute", "textes qui se chevauchent"),
+                                      ("clipped_text", "ui_clipped", "moyenne", "texte coupé"),
+                                      ("broken_images", "ui_broken_image", "haute", "image cassée"),
+                                      ("distorted_images", "ui_distorted_image", "moyenne", "image déformée"),
+                                      ("small_targets", "ui_small_target", "moyenne", "cible trop petite (< 24 px, WCAG 2.5.8)"),
+                                      ("small_text", "ui_small_text", "basse", "texte < 12 px sur mobile"),
+                                      ("long_lines", "ui_long_lines", "basse", "lignes trop longues (> 90 caractères)")):
+                if u.get(k):
+                    add(code, where, sev, f"{txt} ×{len(u[k])} : {', '.join(map(str, u[k][:3]))}")
+            d = u.get("design") or {}
+            over = [f"{k} {d[k]} (max {lim})" for k, lim in DESIGN_LIMITS.items() if d.get(k, 0) > lim]
+            if over and vp == "bureau":
+                add("ui_inconsistent", page, "basse", "système de design dispersé : " + ", ".join(over))
+    f = a.get("fonctions") or {}
+    for page, r in (f.get("pages") or {}).items():
+        if "erreur" in r:
+            add("fn_page_error", page, "haute", f"la page ne se charge pas : {r['erreur']}")
+            continue
+        for e in r.get("js_errors", []):
+            add("fn_js_error", page, "haute", f"erreur JavaScript au chargement : {e}")
+        for e in r.get("failed_requests", []):
+            add("fn_failed_request", page, "haute", f"requête en échec : {e}")
+        for e in r.get("dead_buttons", []):
+            add("fn_dead_button", page, "haute", e)
+        if r.get("stuck_loading"):
+            add("fn_stuck_loading", page, "haute", "un indicateur de chargement reste affiché après 2,5 s de calme réseau")
+        for name in r.get("forms_without_submit", []):
+            add("fn_form_no_submit", page, "moyenne", f"formulaire « {name} » sans bouton d'envoi")
+    for link in f.get("dead_links", []):
+        add("fn_dead_link", "site", "haute", f"lien interne mort : {link}")
+    return out
+
+
+def counts(a: dict | None) -> dict:
+    c: dict = {}
+    for i in issues(a):
+        c[i["code"]] = c.get(i["code"], 0) + 1
+    return c
+
+
+def ux_gate(before: dict | None, after: dict | None) -> list[str]:
+    """Bloque une PR qui ajoute un défaut d'interface ou casse une fonction qui marchait."""
+    if not before or not after:
+        return []
+    b, a = counts(before), counts(after)
+    regs = []
+    for code, n in a.items():
+        if code in ("ui_inconsistent", "ui_long_lines", "ui_small_text"):
+            continue  # signalés, pas bloquants : affaire de goût et de contexte
+        if n > b.get(code, 0):
+            ex = next(i["detail"] for i in reversed(issues(after)) if i["code"] == code)
+            regs.append(f"interface/fonctions : {code} {b.get(code, 0)} → {n} (ex. {ex})")
+    return regs
+
+
+def summary(a: dict | None, limit: int = 25) -> str:
+    iss = issues(a)
+    if not iss:
+        return "Aucun défaut d'interface ni de fonction détecté par le contrôle automatique."
+    order = {"haute": 0, "moyenne": 1, "basse": 2}
+    iss.sort(key=lambda i: order[i["severity"]])
+    lines = [f"- [{i['severity']}] {i['page']} : {i['detail']}" for i in iss[:limit]]
+    if len(iss) > limit:
+        lines.append(f"- … et {len(iss) - limit} autres")
+    return "\n".join(lines)
+
+
+def describe(a: dict | None) -> str:
+    if not a:
+        return ""
+    n = len(issues(a))
+    return (f"Contrôle interface et fonctions au départ (outil ux_check) : {n} défaut(s).\n{summary(a)}\n"
+            "À FAIRE dans cette passe : corrige d'abord ce qui est cassé (fonctions, haute), puis la mise "
+            "en page. Un commit par défaut. Pour un bouton qui ne fait rien, cherche ce qu'il devait faire "
+            "(libellé, code mort, gestionnaire manquant) avant de le brancher ou de le retirer ; ne retire "
+            "jamais une fonction sans le dire dans follow_ups.") if n else ""
+
+
+def render_table(before: dict | None, after: dict | None) -> str:
+    if not before:
+        return ""
+    b, a = counts(before), counts(after) if after else {}
+    codes = sorted(set(b) | set(a))
+    if not codes:
+        return "**Interface et fonctions** : aucun défaut détecté avant ni après.\n"
+    rows = ["| Défaut | Avant | Après |", "|---|---|---|"] + [f"| `{c}` | {b.get(c, 0)} | {a.get(c, '–') if after else '–'} |" for c in codes]
+    return "**Interface et fonctions**\n\n" + "\n".join(rows) + "\n"

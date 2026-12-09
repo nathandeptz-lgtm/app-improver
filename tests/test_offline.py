@@ -346,3 +346,60 @@ def test_noscript_does_not_count():
     from app_improver.seo import _raw_has
     assert not _raw_has("<body><noscript><h1>Épicerie fine</h1></noscript><div id=root></div></body>", "Épicerie fine")
     assert _raw_has("<body><h1>Épicerie fine</h1></body>", "Épicerie fine")
+
+
+def test_keyboard_no_false_positives():
+    """Cas réels (MargeClair) : pagination désactivée en <span aria-disabled> et champs date natifs."""
+    import asyncio
+    from playwright.async_api import async_playwright
+    from app_improver.keyboard import keyboard_audit
+    from app_improver.tools import _launch
+
+    async def run():
+        async with async_playwright() as p:
+            b = await _launch(p)
+            pg = await b.new_page()
+            await pg.set_content('<a href="#a">A</a><span class="btn" style="cursor:pointer" aria-disabled="true">Précédent</span>'
+                                 '<form><input id="p-from" type="date"><input id="p-to" type="date"><button>Appliquer</button></form>'
+                                 '<a href="#z">Z</a>')
+            k = await keyboard_audit(pg)
+            await pg.set_content('<a href="#">a</a><input id=t aria-label=t><button>b</button><script>const t=document.getElementById("t");'
+                                 't.addEventListener("blur",()=>setTimeout(()=>t.focus()));document.addEventListener("keydown",e=>{'
+                                 'if(document.activeElement===t&&(e.key==="Tab"||e.key==="Escape"))e.preventDefault()})</script>')
+            k2 = await keyboard_audit(pg)
+            await b.close()
+            return k, k2
+    k, k2 = asyncio.run(run())
+    assert k["unreachable_clickables"]["count"] == 0 and not k["keyboard_trap"]
+    assert k["focusable_reached"] >= 5  # le parcours atteint Appliquer et le lien suivant
+    assert k2["keyboard_trap"]  # un vrai piège reste détecté
+
+
+def test_ux_audit_finds_ui_and_function_defects(tmp_path):
+    import asyncio
+    import socket
+    import subprocess
+    import sys
+    import time
+    from app_improver import ux
+    (tmp_path / "index.html").write_text(
+        '<!doctype html><html lang=fr><head><meta charset=utf-8><meta name=viewport content="width=device-width"><title>t</title></head>'
+        '<body style="margin:0"><div style="width:900px">large</div><img src="absent.png" alt="x">'
+        '<button id="mort">Filtrer</button><button onclick="foo.bar()">Exporter</button>'
+        '<button onclick="document.body.append(\'ok\')">Marche</button><button>Supprimer</button>'
+        '<a href="/absent.html">mort</a></body></html>', encoding="utf-8")
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+    srv = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "-d", str(tmp_path), "-b", "127.0.0.1"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(1)
+        a = asyncio.run(ux.ux_audit(f"http://127.0.0.1:{port}", ["/"]))
+    finally:
+        srv.terminate()
+    c = ux.counts(a)
+    assert c.get("ui_horizontal_scroll") == 1 and c.get("ui_broken_image") == 2 and c.get("fn_dead_link") == 1
+    dead = " ".join(a["fonctions"]["pages"]["/"]["dead_buttons"])
+    assert "Filtrer" in dead and "foo" in dead and "Marche" not in dead and "Supprimer" not in dead
+    worse = {"interface": {}, "fonctions": {"pages": {"/": {"dead_buttons": ["x", "y", "z"]}}, "dead_links": []}}
+    assert ux.ux_gate(a, a) == [] and ux.ux_gate({"fonctions": {"pages": {}}}, worse)
+    assert "Interface et fonctions" in ux.render_table(a, a)

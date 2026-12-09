@@ -140,6 +140,10 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
                         print(f"  SÉCURITÉ npm {nb and {k: nb[k] for k in ('critical', 'high', 'moderate')}} → "
                               f"{na and {k: na[k] for k in ('critical', 'high', 'moderate')}} ; en-têtes manquants "
                               f"{len(res.security_before.get('headers', []))} → {len((res.security_after or {}).get('headers', []))}")
+                    if res.ux_before:
+                        from .ux import counts as ux_counts
+                        print(f"  INTERFACE/FONCTIONS {sum(ux_counts(res.ux_before).values())} → "
+                              f"{sum(ux_counts(res.ux_after).values()) if res.ux_after else '–'} : {ux_counts(res.ux_after or res.ux_before)}")
                     bilan = repo / ".app-improver" / "bilan.html"
                     if bilan.exists():
                         print(f"  BILAN client : {len(bilan.read_text(encoding='utf-8'))} caractères")

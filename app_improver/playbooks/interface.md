@@ -27,5 +27,8 @@ hiérarchie, texte gris clair illisible, coins arrondis incohérents, icônes de
 nouvelles couleurs ou polices hors du système de design.
 
 ## Méthode
+Lance `ux_check` d'abord : il mesure ce qu'une capture laisse deviner (défilement horizontal, textes
+qui se chevauchent ou coupés, images cassées ou déformées, cibles tactiles trop petites, polices et
+rayons dispersés) et les fonctions cassées. Corrige ces constats avant tout goût personnel.
 Capture 390 px et 1280 px avant, note 3 problèmes concrets maximum par écran, corrige-les dans les
 composants partagés (pas page par page) quand c'est possible, capture après, compare.

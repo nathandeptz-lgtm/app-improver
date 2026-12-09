@@ -14,6 +14,9 @@ UNREACHABLE_JS = """
     const st = getComputedStyle(el);
     const clickable = el.onclick || el.getAttribute('onclick') || (st.cursor === 'pointer' && !focusable(el.parentElement || el));
     if (!clickable || focusable(el)) continue;
+    // Désactivé (bouton « Précédent » grisé, lien aria-disabled) ou inerte : personne ne doit pouvoir
+    // l'activer, souris comprise. Ce n'est pas un défaut clavier.
+    if (el.closest('[disabled],[aria-disabled="true"],[inert]') || st.pointerEvents === 'none') continue;
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4 || st.visibility === 'hidden') continue;
     if (el.parentElement && out.some(o => o.el.contains(el))) continue;
@@ -58,10 +61,18 @@ async def keyboard_audit(page, max_tabs: int = 40) -> dict:
             continue
         if seen and f["label"] == seen[-1]:
             repeat += 1
-            if repeat >= 3:
+            if repeat < 3:
+                continue
+            # Tab reste sur le même élément. Un champ date/heure, un lecteur vidéo ou un éditeur passent
+            # leurs sous-parties avant de rendre la main : on insiste, puis on essaie Maj+Tab et Échap.
+            # Piège seulement si rien ne fait sortir le focus (WCAG 2.1.2).
+            f = await _escape(page, seen[-1])
+            if f is None:
                 trap = True
                 break
-            continue
+            if not f:
+                repeat = 0
+                continue
         repeat = 0
         if f["label"] in seen[:1] and len(seen) > 2:
             break  # on a fait le tour de la page
@@ -73,6 +84,23 @@ async def keyboard_audit(page, max_tabs: int = 40) -> dict:
     return {"focusable_reached": len(seen), "unreachable_clickables": unreachable,
             "focus_invisible": invisible[:6], "focus_invisible_count": len(invisible),
             "focus_obscured": hidden[:6], "keyboard_trap": trap}
+
+
+async def _escape(page, label: str):
+    """Renvoie le nouvel élément focalisé, {} si le focus a quitté la page, None si on est bloqué."""
+    for key, n in (("Tab", 8), ("Shift+Tab", 3), ("Escape", 1)):
+        for _ in range(n):
+            await page.keyboard.press(key)
+            f = await page.evaluate(FOCUS_JS)
+            if not f:
+                return {}
+            if f["label"] != label:
+                if key == "Tab":
+                    return f
+                await page.keyboard.press("Tab")  # on reprend le parcours vers l'avant
+                g = await page.evaluate(FOCUS_JS)
+                return g if g and g["label"] != label else {}
+    return None
 
 
 def summary(k: dict) -> list[str]:

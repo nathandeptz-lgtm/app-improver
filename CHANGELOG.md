@@ -1,5 +1,18 @@
 # Historique des versions
 
+## 1.1.0 (9 déc. 2026), interface et fonctions
+- Contrôle interface sans IA (outil `ux_check`), en 390 et 1280 px : défilement horizontal, textes qui se
+  chevauchent ou coupés, images cassées ou déformées, cibles tactiles < 24 px (WCAG 2.5.8 avec son
+  exception d'espacement), texte trop petit, lignes trop longues, système de design dispersé.
+- Contrôle des fonctions : chaque bouton est cliqué sur une page fraîche (sauf suppression, paiement,
+  déconnexion…) ; boutons sans effet ou qui plantent, liens internes morts, erreurs JavaScript, requêtes
+  en échec, chargements qui ne finissent jamais, formulaires sans bouton d'envoi. Un défaut ajouté bloque la PR.
+- Guide `fonctionnalites.md` : réparer ce qui est cassé, repérer les fonctions attendues qui manquent
+  (recherche, filtres, états vides, annulation, validation…). L'audit les liste en findings « fonctionnalite ».
+- Contrôle clavier : plus de faux « piège » sur les champs date/heure natifs, plus de faux « inaccessible »
+  sur les boutons désactivés (`aria-disabled`, `disabled`, `inert`, `pointer-events: none`). Cas signalés sur une vraie appli.
+- Appli de test « taches » (+ tâche de construction : recherche et filtre gardés dans l'URL).
+
 ## 1.0.0 (9 déc. 2026)
 Version stable : README remis au propre, configuration d'exemple complète, banc complet de
 non-régression sur les 18 tâches de test (voir README, « Résultats au banc d'essai »).

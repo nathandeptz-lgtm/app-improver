@@ -1,0 +1,41 @@
+# Guide fonctions (à lire avant d'auditer ou de toucher aux fonctions d'une appli)
+
+But : que chaque fonction présente **marche**, et repérer les fonctions **attendues qui manquent**,
+sans en inventer qui ne servent pas le produit. Une fonction cassée passe avant toute retouche visuelle.
+
+## 1. Ce qui est cassé (outil `ux_check`, puis vérification à la main)
+- **Bouton qui ne fait rien** : cherche son gestionnaire (onClick absent, mal nommé, import manquant,
+  promesse non attendue, `preventDefault` de trop). Branche-le sur ce que son libellé promet. Si la
+  fonction n'existe nulle part, ne l'invente pas en douce : retire le bouton ou désactive-le avec une
+  explication, et signale-le dans `follow_ups`. Un bouton « Copier » sans changement de page peut être
+  un faux positif : vérifie, puis ajoute un retour visible (« Copié ») qui manquait de toute façon.
+- **Bouton qui plante** : lis l'erreur, corrige la cause (variable non définie, donnée nulle), pas le symptôme.
+- **Lien mort** : corrige la cible (route renommée, slash final), ou retire le lien.
+- **Requête en échec / erreur JavaScript au chargement** : l'écran est souvent à moitié vide ; corrige
+  l'appel ou montre un état d'erreur utile avec « Réessayer ».
+- **Chargement qui ne finit jamais** : un indicateur reste affiché après la fin des requêtes. Cherche
+  l'état « chargement » jamais remis à faux (erreur avalée, `finally` manquant) et ajoute un état d'erreur.
+- **Formulaire sans bouton d'envoi** : la touche Entrée seule ne suffit pas sur mobile ni pour
+  beaucoup d'utilisateurs ; ajoute un bouton au libellé clair.
+
+## 2. Ce qui manque (audit : findings `area = "fonctionnalite"`, gravité selon l'usage)
+Ne propose une fonction que si l'écran la rend utile, avec la preuve (capture, nombre d'éléments) :
+- **Listes longues** (> 20 éléments) : recherche, tri, filtres, pagination ou défilement progressif ;
+  l'URL garde les filtres (lien partageable, bouton Retour qui marche).
+- **États** : vide (explique et propose l'action), chargement (squelette), erreur (dit quoi faire et
+  propose « Réessayer »), succès (confirmation visible), hors ligne si l'appli est une PWA.
+- **Actions destructrices** : confirmation **ou** annulation (« Annuler » pendant quelques secondes,
+  mieux qu'une boîte de dialogue) ; jamais de suppression en un clic sans retour.
+- **Formulaires** : validation à la sortie du champ avec un message précis, valeurs gardées après une
+  erreur, protection contre la perte des modifications non enregistrées, bouton désactivé pendant l'envoi
+  (pas de double envoi), `autocomplete`/`inputmode`/`type` corrects.
+- **Navigation** : page 404 utile, fil d'Ariane sur les arborescences profondes, retour en haut sur les
+  pages très longues, titre de page et lien actif à jour.
+- **Données** : export (CSV) sur les tableaux de gestion, impression propre des factures et documents,
+  dates et montants au format français.
+- **Compte** : mot de passe oublié, déconnexion visible, session expirée gérée (retour à la page voulue).
+
+## 3. Construire une fonction (mode build ou plan validé)
+Reste dans le style du produit (`design_profile`), réutilise ses composants, couvre les états
+(vide, chargement, erreur), garde le clavier et les lecteurs d'écran, ajoute un test si le projet en a,
+puis `ux_check` et `measure_interactions` pour prouver que rien n'a régressé.

@@ -48,6 +48,14 @@ def render(r, app_name: str, mode: str) -> str:
     if r.inp_before and r.inp_after and r.inp_before.get("inp_ms") and r.inp_after.get("inp_ms"):
         bullets.append(f"<b>Réactivité</b> : l'action la plus lente répond en {r.inp_before['inp_ms']} ms → "
                        f"<b>{r.inp_after['inp_ms']} ms</b> (bon en dessous de 200 ms).")
+    ub, ua = getattr(r, "ux_before", None), getattr(r, "ux_after", None)
+    if ub and ua:
+        from .ux import issues
+        hb = [i for i in issues(ub) if i["severity"] != "basse"]
+        ha = [i for i in issues(ua) if i["severity"] != "basse"]
+        fb, fa = sum(i["code"].startswith("fn_") for i in hb), sum(i["code"].startswith("fn_") for i in ha)
+        bullets.append(f"<b>Interface et fonctions</b> : {len(hb)} défaut(s) visibles ou fonctions cassées → <b>{len(ha)}</b> "
+                       f"(dont fonctions qui ne marchent pas : {fb} → {fa}).")
     if r.slow_before and r.slow_after:
         bullets.append(f"<b>Sur un téléphone lent en 3G</b> : la page principale s'affiche en {r.slow_before['LCP_s']} s → "
                        f"<b>{r.slow_after['LCP_s']} s</b>.")
