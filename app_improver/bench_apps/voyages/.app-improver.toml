@@ -21,4 +21,7 @@ devtools_mcp = false
 max_budget_usd = 5.0
 max_changes = 6
 [guardrails]
-protected_paths = [".env", "check.py", ".app-improver.toml"]
+protected_paths = [".env", "check.py", "check_contact.py", ".app-improver.toml"]
+[bench]
+build_description = "Ajoute la page Contact dans les trois langues (contact.html, en/contact.html, de/contact.html), accessible depuis le menu en haut de chaque page (« Contact » / « Kontakt »). Formulaire nom, e-mail, message : un e-mail invalide affiche un message d'erreur dans la langue de la page, un envoi valide affiche une confirmation dans la langue de la page (pas de serveur : la confirmation s'affiche sur la page). Les trois versions se déclarent mutuellement en hreflang et portent le bon attribut lang."
+build_check = "python3 check_contact.py"
