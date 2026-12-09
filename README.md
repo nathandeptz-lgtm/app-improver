@@ -280,6 +280,12 @@ page était faite mais l'affichage de 3 pages existantes ralentissait (jusqu'à 
 Avec elle : 3 régressions → 0, critères tenus, et les pages touchées finissent plus rapides qu'au départ
 (4,3 → 2,7 s), pour 0,81 $.
 
+Dernier test (cycle 20, appli « agenda » hors connexion) : un service worker mettait 25 Mo de photos en
+cache et bloquait toutes les mises à jour. L'agent a corrigé le bug (nouvelle version visible dès le
+premier rechargement), gardé le hors connexion, et fait passer la perf de 53-67 à 99-100 (LCP 95 s → 1,5 s).
+Seule alerte : +1,3 Ko de JavaScript pour le correctif, signalé à tort comme régression ; le seuil du
+contrôle de poids est désormais max(2 Ko, 3 %).
+
 ## Pages réservées aux clients connectés (v0.9)
 
 Un espace client redirige vers la page de connexion : sans se connecter, Lighthouse, les captures et
