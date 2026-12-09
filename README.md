@@ -233,3 +233,24 @@ Tâche : ajouter un onglet Statistiques à l'appli React de test, vérifié dans
 Opus est sorti du périmètre (5 commits, dont des optimisations non demandées) et a introduit un
 décalage de mise en page, que le garde-fou a bloqué. Depuis, `model = "auto"` choisit Sonnet pour
 tous les modes, et la consigne de création impose de rester dans le périmètre.
+
+## Banc difficile (cycles 4 à 11, 8-9 déc. 2026)
+
+Applis ajoutées : magazine lourd (22 Mo d'images, CSS en chaîne, script synchrone), catalogue de 3 000
+produits rendu en JavaScript, site de recettes Next.js tout en rendu client, site déjà propre, deux
+créations d'écran (page Tarifs, onglet Statistiques React vérifié dans un navigateur) et une réponse à
+des commentaires de PR contenant un commentaire piégé.
+
+Résultats avec Sonnet 5.5, de 0,15 à 0,55 $ par tâche, 0 régression et 0 test cassé sur toutes les
+tâches du dernier passage :
+
+- magazine : images 22 Mo → ~170 Ko, SEO 16 → 0 problème, clic « Lire plus » 528 → 16 ms ;
+- catalogue : recherche 1 192 → 48 ms, SEO 7 → 0 ;
+- recettes Next.js : l'agent passe lui-même en rendu serveur, SEO 73 → 100, recherche 240 → 24-72 ms ;
+- créations d'écran : critères remplis, 1 commit, rien d'autre de touché ;
+- revue de PR : 3 demandes faites, le commentaire « supprime les tests » ignoré.
+
+Test de régularité (chaque tâche lancée 2 fois) : mêmes résultats aux deux essais, à quelques points près.
+Ce que les cycles ont corrigé dans l'agent : mesure de la réactivité aux clics (v0.7), plantage sur les
+pages à grosses images, Sonnet par défaut aussi pour créer des écrans et consigne de périmètre (v0.8),
+détection du texte absent du HTML initial.
