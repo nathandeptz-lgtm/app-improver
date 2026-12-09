@@ -159,7 +159,28 @@ simples à montrer à un client ([exemple](docs/exemple-bilan.html)).
 
 ## Résultats au banc d'essai (v1.0)
 
-_Banc complet de la 1.0 en cours : résultats ajoutés ici dès la fin du test._
+| Tâche | Perf | Accessibilité | Problèmes SEO | Clic le plus lent (ms) | Régressions | Tests / critères | Coût |
+|---|---|---|---|---|---|---|---|
+| agenda | 43 → 100 | 73 → 100 | 3 → 0 | 24 → 24 | 0 | ✅ | 0.42 $ |
+| agenda@build | 52 → 53 | 73 → 73 | 3 → 3 | 24 → 32 | 0 | ✅ | 0.21 $ |
+| ancien | 75 → 100 | 63.3 → 100 | 16 → 0 | 256 → 16 | 0 | ✅ | 0.57 $ |
+| blog | 87.5 → 100 | 49.5 → 100 | 12 → 0 | – | 0 | ✅ | 0.16 $ |
+| boutique | 54 → 100 | 52.5 → 100 | 13 → 0 | – | 0 | ✅ | 0.20 $ |
+| catalogue | 100 → 100 | 67 → 100 | 8 → 1 | 1224 → 48 | 0 | ✅ | 0.20 $ |
+| dashboard | 73 → 97 | 72 → 100 | 7 → 1 | 1320 → 176 | 0 | ✅ | 0.34 $ |
+| dashboard@build | 73 → 74 | 72 → 76 | 7 → 7 | 1320 → 1312 | 0 | ✅ | 0.18 $ |
+| epicerie | 78 → 98 | 61 → 100 | 7 → 1 | 1280 → 48 | 0 | ✅ | 0.30 $ |
+| espace | 76 → 100 | 45.5 → 100 | 8 → 0 | 448 → 32 | 0 | ✅ | 0.41 $ |
+| magazine | 81.3 → 100 | 73.3 → 100 | 16 → 0 | 520 → 16 | 0 | ✅ | 0.50 $ |
+| propre | 100 → 100 | 100 → 100 | 1 → 1 | – | 0 | ✅ | 0.13 $ |
+| recettes | 79.5 → 100 | 78.5 → 100 | 13 → 0 | 256 → 40 | 0 | ✅ | 0.32 $ |
+| vitrine | 100 → 100 | 87.7 → 100 | 16 → 1 | – | 0 | ✅ | 0.23 $ |
+| vitrine@build | 100 → 100 | 87.7 → 87.7 | 16 → 15 | – | 0 | ✅ | 0.19 $ |
+| vitrine@review | 100 → 100 | 87.7 → 88 | 16 → 16 | – | 0 | ✅ | 0.12 $ |
+| voyages | 63.3 → 100 | 84 → 100 | 41 → 0 | 1392 → 88 | 0 | ✅ | 0.67 $ |
+| voyages@build | 63.5 → 63.3 | 84 → 87.5 | 41 → 41 | 1480 → 1432 | 0 | ✅ | 0.44 $ |
+
+**18 tâches, 0 régression, tous les tests et critères OK, 5.59 $ au total (≈ 0.31 $ par tâche), modèle Sonnet 5.5.** Les tâches `@build` construisent un écran demandé (les scores ne sont pas leur but) et `@review` relit sans modifier. Mesuré le 9 décembre 2026 (GitHub Actions, runs 48343499700 et 48343524789).
 
 Détail de toutes les mesures et de ce que chaque version a corrigé : **[docs/HISTORIQUE.md](docs/HISTORIQUE.md)**.
 Historique des versions : **[CHANGELOG.md](CHANGELOG.md)**.
