@@ -232,3 +232,9 @@ def test_hreflang_cluster():
     assert hreflang_issues(ok, "http://localhost:9", ("voyage-exemple.fr",)) == {}
     gone = {"/": {"status": 200, "lang": "fr", "hreflang": [("fr", "/"), ("it", "/it/"), ("x-default", "/")]}}
     assert [i["code"] for i in hreflang_issues(gone, "http://localhost:9", status_of=lambda u: 404)["/"]] == ["hreflang_broken"]
+
+
+def test_repair_prompt():
+    from app_improver.prompts import repair_prompt
+    p = repair_prompt("build", ["`/en/` : FCP en hausse"], ["test"], "page Contact")
+    assert "FCP en hausse" in p and "page Contact" in p and "test" in p and "sans annuler" in p

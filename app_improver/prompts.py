@@ -175,6 +175,25 @@ def improve_prompt(cfg: AppConfig, focus: str, extra: str = "", selected: list[d
     )
 
 
+def repair_prompt(mode: str, regressions: list[str], failing_checks: list[str], description: str = "") -> str:
+    """Passe de réparation après les garde-fous (mesures indépendantes, confirmées sur plusieurs passes)."""
+    asked = f"\nCe qui était demandé (à garder) : {description}\n" if description else ""
+    return (
+        "Les garde-fous indépendants viennent de remesurer l'appli après tes commits. Résultat : la PR serait "
+        "bloquée.\n" + asked
+        + ("Régressions confirmées par rapport au départ :\n" + "\n".join(f"- {r}" for r in regressions) + "\n"
+           if regressions else "")
+        + ("Vérifications en échec : " + ", ".join(failing_checks) + "\n" if failing_checks else "")
+        + "\nTrouve la cause dans tes propres changements (git diff depuis le début de la passe) et corrige-la "
+        "par un nouveau commit, sans annuler ce qui était demandé ni retirer de contenu. Pistes fréquentes : "
+        "une nouvelle police, graisse ou style déclenché par un élément ajouté (en font-display: block, il "
+        "retarde tout l'affichage), un script ou une feuille de style ajoutés dans le <head>, une image sans "
+        "dimensions, un traitement lourd ajouté à un clic. Remesure avec les mêmes outils (lighthouse, "
+        "measure_interactions, seo_check) avant de conclure. Si tu montres, mesures à l'appui, qu'un écart "
+        "vient du bruit et pas de ton changement, ne change rien et explique-le dans le rapport."
+    )
+
+
 def build_prompt(cfg: AppConfig, description: str, extra: str = "", images: list[str] | None = None) -> str:
     imgs = ""
     if images:

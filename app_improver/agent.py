@@ -549,16 +549,42 @@ async def run_agent(
 
         report.setdefault("title", f"App Improver : {mode}")
         report.setdefault("summary", "")
-        if changed:
-            regressions += await confirmed_regressions(cfg, runner, baseline, final, out_dir / "lighthouse")
-            checks = {k: v["ok"] for k, v in run_all_checks(repo, cfg).items()}
+        async def gates():
+            regs = await confirmed_regressions(cfg, runner, baseline, final, out_dir / "lighthouse")
+            chk = {k: v["ok"] for k, v in run_all_checks(repo, cfg).items()}
+            b_after = None
             if cfg.dist_dir:
-                bundle_after = bundle_stats(repo / cfg.dist_dir)
-                regressions += bundle_gate(bundle_before, bundle_after, cfg.budgets)
-            seo_after = await _seo(cfg, runner)
-            regressions += seo_gate(seo_before, seo_after)
-            inp_after = await _inp(cfg, runner)
-            regressions += interactions_gate(inp_before, inp_after)
+                b_after = bundle_stats(repo / cfg.dist_dir)
+                regs += bundle_gate(bundle_before, b_after, cfg.budgets)
+            s_after = await _seo(cfg, runner)
+            regs += seo_gate(seo_before, s_after)
+            i_after = await _inp(cfg, runner)
+            regs += interactions_gate(inp_before, i_after)
+            return regs, chk, b_after, s_after, i_after
+
+        if changed:
+            regressions, checks, bundle_after, seo_after, inp_after = await gates()
+            # 3 bis. Passe de réparation : les garde-fous ont trouvé une régression confirmée ou un test
+            # cassé. Plutôt que d'ouvrir une PR bloquée, l'agent a une chance de la corriger lui-même
+            # (sans annuler ce qui lui était demandé), puis tout est remesuré.
+            if (regressions or not all(checks.values())) and cfg.repair_round:
+                rounds += 1
+                print(f"[app-improver] {len(regressions)} régression(s) détectée(s) : passe de réparation.")
+                failing = [k for k, ok in checks.items() if not ok]
+                repair = prompts.repair_prompt(mode, regressions, failing, description if mode == "build" else "")
+                head_before_repair = git(repo, "rev-parse", "HEAD")
+                round_report, round_cost, _ = await _agent_round(repair, options, verbose, cfg.max_minutes)
+                cost += round_cost or 0.0
+                for k in ("findings", "changes", "follow_ups", "lessons"):
+                    report[k] = report.get(k, []) + round_report.get(k, [])
+                if git(repo, "status", "--porcelain"):
+                    git(repo, "reset", "--hard", "HEAD")
+                    git(repo, "clean", "-fd", "-e", ".app-improver", check=False)
+                if git(repo, "rev-parse", "HEAD") != head_before_repair:
+                    runner.restart()
+                    final = await measure_pages(cfg, runner, out_dir / "lighthouse")
+                    regressions, checks, bundle_after, seo_after, inp_after = await gates()
+                    print(f"[app-improver] Après réparation : {len(regressions)} régression(s).")
             # 4. Mémoire : les leçons rejoignent le dépôt via la PR, donc relues par un humain.
             if report.get("lessons"):
                 memory_path.parent.mkdir(parents=True, exist_ok=True)
