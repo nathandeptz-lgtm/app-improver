@@ -268,6 +268,18 @@ Ce que les cycles ont corrigé dans l'agent : mesure de la réactivité aux clic
 pages à grosses images, Sonnet par défaut aussi pour créer des écrans et consigne de périmètre (v0.8),
 détection du texte absent du HTML initial.
 
+## Passe de réparation (v0.10)
+
+Quand les garde-fous trouvent une régression confirmée (sur 3 mesures) ou un test cassé, App Improver
+n'ouvre plus directement une PR bloquée : il redonne la main une fois à l'agent avec la liste exacte des
+régressions, pour qu'il en trouve la cause dans ses propres commits et la corrige sans annuler ce qui était
+demandé. Tout est ensuite remesuré. Réglage : `repair_round = false` dans `[agent]` pour s'en passer.
+
+Au banc (cycle 18, page Contact à créer en 3 langues sur le site de voyages) : sans cette passe, la
+page était faite mais l'affichage de 3 pages existantes ralentissait (jusqu'à 4,3 → 15,5 s), PR bloquée.
+Avec elle : 3 régressions → 0, critères tenus, et les pages touchées finissent plus rapides qu'au départ
+(4,3 → 2,7 s), pour 0,81 $.
+
 ## Pages réservées aux clients connectés (v0.9)
 
 Un espace client redirige vers la page de connexion : sans se connecter, Lighthouse, les captures et
