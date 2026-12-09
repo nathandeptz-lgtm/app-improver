@@ -65,6 +65,8 @@ def _fetch(url: str, timeout: int = 15) -> tuple[int, str, dict]:
 def _raw_has(html: str, text: str | None) -> bool:
     if not text:
         return True
+    # Le texte dans <noscript> ou <template> n'est pas ce que voit le visiteur : il ne compte pas.
+    html = re.sub(r"(?is)<(script|style|noscript|template)[^>]*>.*?</\1>", " ", html)
     plain = re.sub(r"<[^>]+>", " ", html)
     plain = re.sub(r"\s+", " ", plain)
     return text.strip()[:40].lower() in plain.lower()
@@ -217,7 +219,7 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
                 if "title" in info:
                     info["raw_title_ok"] = bool(re.search(r"<title[^>]*>\s*\S", raw, re.I))
                     info["raw_h1_ok"] = _raw_has(raw, info["h1"][0]) if info["h1"] else True
-                    body = re.sub(r"(?is)<(script|style|head)[^>]*>.*?</\1>", " ", raw)
+                    body = re.sub(r"(?is)<(script|style|head|noscript|template)[^>]*>.*?</\1>", " ", raw)
                     info["raw_words"] = len(re.sub(r"<[^>]+>", " ", body).split())
                     info["jsonld_types"], info["jsonld_errors"] = _jsonld(info.pop("jsonld", []))
                 result["pages"][page] = info

@@ -340,3 +340,9 @@ def test_client_report():
     h = render(r, "boutique", "improve")
     assert "55/100 → <b>98/100</b>" in h and "9.0 s → 1.5 s" in h and "30.0 s" in h
     assert "&lt;b&gt;" in h and "Ajouter une image de partage" in h
+
+
+def test_noscript_does_not_count():
+    from app_improver.seo import _raw_has
+    assert not _raw_has("<body><noscript><h1>Épicerie fine</h1></noscript><div id=root></div></body>", "Épicerie fine")
+    assert _raw_has("<body><h1>Épicerie fine</h1></body>", "Épicerie fine")

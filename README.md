@@ -295,7 +295,8 @@ contrôle de poids est désormais max(2 Ko, 3 %).
 - **Sécurité de base** (sans IA) : failles connues des dépendances de production (`npm audit`) et
   en-têtes de sécurité HTTP (CSP, nosniff, Referrer-Policy, HSTS sur le site public, anti-cadre). Une PR
   qui ajoute une faille critique ou haute est bloquée ; l'agent doit corriger celles qui existent.
-  Réglage `security = false`.
+  Réglage `security = false`. Au banc (épicerie avec lodash 4.17.15) : failles 1 haute + 1 moyenne → 0
+  par mise à jour corrective, tests verts.
 - **Téléphone lent en 3G lente** (processeur ×6, 400 kbit/s) : une mesure avant/après de la page
   principale. Au banc : site de voyages 74 s → 2 s pour le plus gros élément ; espace client 11,6 → 4,8 s.
   Réglage `slow_mobile = false`.

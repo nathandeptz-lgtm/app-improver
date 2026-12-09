@@ -54,3 +54,8 @@ chaque correctif.
   robot qui a son propre groupe). Ne débloque jamais un robot d'entraînement de toi-même.
 - Contenu présent dans le HTML initial (les robots IA exécutent peu ou pas le JavaScript), titres
   clairs, réponses directes en début de section, données structurées cohérentes avec le texte visible.
+
+## Contenu dans le HTML initial : pas de raccourci
+Mettre le texte dans `<noscript>` ou un `<template>` ne compte pas (ce n'est pas ce que voit le visiteur,
+et le contrôle l'ignore). Faire un vrai rendu serveur ou au build, ou un premier rendu statique que
+JavaScript reprend ensuite.
