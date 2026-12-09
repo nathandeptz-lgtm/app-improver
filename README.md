@@ -286,6 +286,24 @@ premier rechargement), gardé le hors connexion, et fait passer la perf de 53-67
 Seule alerte : +1,3 Ko de JavaScript pour le correctif, signalé à tort comme régression ; le seuil du
 contrôle de poids est désormais max(2 Ko, 3 %).
 
+## Ce que la recherche web a apporté (v0.11, 9 déc. 2026)
+
+- **Pourquoi un clic est lent, pas seulement combien.** `measure_interactions` découpe la pire
+  interaction comme Chrome (attente / traitement / affichage) et nomme le script et la fonction en cause
+  grâce à l'API Long Animation Frames. Ex. sur le site de voyages : « traitement 2 532 ms, app.js
+  `DIV#sort.onclick` ». Sources : [INP subparts et LoAF](https://dev.to/apogeewatcher/inp-subparts-and-long-animation-frames-diagnose-slow-interactions-with-loaf-data-4h48),
+  [performance web 2026](https://www.sem-devs.com/blog/post/performance-web-2026-inp-lcp).
+- **Parcours réel au clavier (WCAG 2.2).** `check_accessibility` tape Tab dans la page : éléments
+  cliquables inaccessibles au clavier, focus invisible, focus masqué par un bandeau (2.4.11), piège.
+  axe-core ne le fait pas. Source : [WCAG 2.2 pour l'automatisation](https://blog.nashtechglobal.com/nine-new-ways-to-fail-an-accessibility-audit-wcag-2-2-for-test-automation-engineers/).
+- **Lighthouse 13** (audits « insights », les mêmes que le panneau Performance de Chrome) quand
+  Node ≥ 22.19, avec repli sur Lighthouse 12. Source : [Lighthouse 13](https://developer.chrome.com/blog/lighthouse-13-0).
+- **Guides** : Speculation Rules (prefetch des pages suivantes, exclusions), cache avant/arrière,
+  `scheduler.yield()`, `content-visibility`. Source : [Chrome, next page load](https://developer.chrome.com/docs/modern-web-guidance/guides/performance/improve-next-page-load-performance).
+
+Banc de contrôle (Sonnet, 4 applis) : score moyen 48,1, 0 régression, 0 test cassé, 0,51 $ par tâche ;
+interactions lentes ramenées à 48-232 ms (départ 1 144-1 792 ms).
+
 ## Pages réservées aux clients connectés (v0.9)
 
 Un espace client redirige vers la page de connexion : sans se connecter, Lighthouse, les captures et
