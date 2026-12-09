@@ -57,6 +57,18 @@ Découpe le LCP en 4 phases (trace Chrome DevTools) et attaque la plus longue :
   serveur, `@next/bundle-analyzer`. Éviter `"use client"` en haut de l'arbre.
 - **Vite + React** : `React.lazy` + `Suspense` par route, `manualChunks` pour isoler les gros vendors,
   `rollup-plugin-visualizer`, `React.memo`/`useMemo` seulement là où le profileur le montre.
+- **Next.js 16** (vérifie la version dans package.json) : Turbopack par défaut ; `reactCompiler: true`
+  est stable (avec `babel-plugin-react-compiler`, builds plus lents) ; `cacheComponents` remplace PPR ;
+  `next/image` : `qualities` vaut `[75]` par défaut (une autre `quality` est ramenée à 75),
+  `minimumCacheTTL` 4 h ; `middleware` devient `proxy` ; `next build` n'affiche plus « First Load JS »
+  (mesure avec bundle_report et Lighthouse). N'active pas Cache Components ou le compilateur juste
+  « pour la perf » sans mesure : ce sont des changements de modèle.
+- **React Compiler 1.0** (React 19, ou 17/18 avec `react-compiler-runtime`) : mémoïsation automatique,
+  utile quand le profileur montre des re-rendus inutiles. Il ignore en silence un composant qui viole
+  les règles de React : active d'abord `eslint-plugin-react-compiler`. Vite 8 / plugin-react v6 :
+  `@rolldown/plugin-babel` + `reactCompilerPreset()` placé avant `react()` ; Vite ≤ 7 :
+  `react({ babel: { plugins: ['babel-plugin-react-compiler'] } })`. Ne retire pas les `useMemo`
+  existants sans mesure.
 - **Vue / Nuxt** : `defineAsyncComponent`, `<NuxtImg>`, `nuxt-booster`, `v-once`/`v-memo`, lazy hydration.
 - **Angular** : `@defer`, `NgOptimizedImage`, `OnPush`, lazy routes.
 - **Astro / SvelteKit** : îlots `client:visible`/`client:idle`, préchargement de liens raisonnable.
