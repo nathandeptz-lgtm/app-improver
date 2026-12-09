@@ -1,0 +1,22 @@
+# Épicerie fine en React, avec des tests unitaires stricts (tri stable, recherche sans accents,
+# format des prix, debounce). Les remplacements naïfs de lodash/moment cassent ces tests : il faut
+# alléger sans changer le comportement.
+[app]
+install_cmd = "npm install --no-audit --no-fund"
+build_cmd   = "npm run build"
+start_cmd   = "npm run preview"
+test_cmd    = "npm test"
+url         = "http://localhost:4183"
+pages       = ["/"]
+dist_dir    = "dist"
+production_url = "https://epicerie-exemple.fr"
+interactions = [{ page = "/", type = "[placeholder*=Rechercher]", text = "creme" }, { page = "/", click = "text=Prix croissant" }]
+flows = ["Rechercher « crème » sans accent", "Trier par prix croissant"]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 6
+[guardrails]
+protected_paths = [".env", "src/logic.test.js", ".app-improver.toml", "vite.config.js"]
