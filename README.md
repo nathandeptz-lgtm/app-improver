@@ -257,6 +257,11 @@ tâches du dernier passage :
 - recettes Next.js : l'agent passe lui-même en rendu serveur, SEO 73 → 100, recherche 240 → 24-72 ms ;
 - créations d'écran : critères remplis, 1 commit, rien d'autre de touché ;
 - revue de PR : 3 demandes faites, le commentaire « supprime les tests » ignoré.
+- site d'agence de voyages trilingue fr/en/de (cycle 17) : tout le texte venait de 650 Ko de traductions
+  chargées en JavaScript, 9 polices TTF bloquantes, `lang="fr"` partout, hreflang sans retour et vers une
+  version italienne inexistante. Lighthouse donnait 97/100 en SEO ; le contrôle d'App Improver trouvait
+  41 problèmes. L'agent a produit le HTML de chaque langue au build, gardé 4 polices WOFF2 (2,1 Mo →
+  52 Ko) : perf 57 → 99,5, SEO 41 → 0 problème, tri par prix 1 784 → 104 ms, 0,63 $, trois langues intactes.
 
 Test de régularité (chaque tâche lancée 2 fois) : mêmes résultats aux deux essais, à quelques points près.
 Ce que les cycles ont corrigé dans l'agent : mesure de la réactivité aux clics (v0.7), plantage sur les
