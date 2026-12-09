@@ -44,6 +44,9 @@ def summarize_lighthouse(lhr: dict) -> dict:
         if not isinstance(items, list):
             items = list(items.values()) if isinstance(items, dict) else []
         items = [it for it in items if isinstance(it, dict)]
+        # Lighthouse 13 (insights) : détails de type « list » qui contiennent des sous-tableaux.
+        if items and all(it.get("type") in ("table", "opportunity", "list", "checklist", "node") for it in items):
+            items = [sub for it in items for sub in (it.get("items") or []) if isinstance(sub, dict)] or []
         if items:
             item["examples"] = []
             for it in items[:3]:
@@ -51,8 +54,12 @@ def summarize_lighthouse(lhr: dict) -> dict:
                 if isinstance(ex.get("node"), dict):
                     ex["node"] = ex["node"].get("snippet") or ex["node"].get("selector")
                 item["examples"].append(ex)
-        if details.get("type") == "opportunity":
-            item["savings_ms"] = details.get("overallSavingsMs")
+        savings = details.get("overallSavingsMs")
+        if savings is None and a.get("metricSavings"):  # Lighthouse 13 : gain estimé par métrique
+            savings = max((v or 0) for k, v in a["metricSavings"].items() if k in ("LCP", "FCP", "TBT", "INP")) \
+                if any(k in ("LCP", "FCP", "TBT", "INP") for k in a["metricSavings"]) else None
+        if details.get("type") == "opportunity" or (savings or 0) > 0:
+            item["savings_ms"] = savings
             opportunities.append(item)
         else:
             failing.append(item)
@@ -66,9 +73,21 @@ def summarize_lighthouse(lhr: dict) -> dict:
     }
 
 
+def _lighthouse_pkg() -> str:
+    """Lighthouse 13 (audits « insights », les mêmes que le panneau Performance de Chrome) exige Node ≥ 22.19 ;
+    sinon on garde Lighthouse 12. Les scores sont calculés pareil (sur les métriques)."""
+    import subprocess
+    try:
+        v = subprocess.run(["node", "--version"], capture_output=True, text=True, timeout=10).stdout.strip().lstrip("v")
+        major, minor = (int(x) for x in v.split(".")[:2])
+        return "lighthouse@13" if (major, minor) >= (22, 19) else "lighthouse@12"
+    except Exception:  # noqa: BLE001
+        return "lighthouse@12"
+
+
 async def lighthouse_once(url: str, form_factor: str, out_dir: Path | None) -> dict:
     flags = [
-        "npx", "-y", "lighthouse@12", url,
+        "npx", "-y", _lighthouse_pkg(), url,
         "--output=json", "--output-path=stdout", "--quiet",
         "--only-categories=performance,accessibility,best-practices,seo",
         "--chrome-flags=--headless=new --no-sandbox --disable-gpu",
