@@ -1,0 +1,9 @@
+@font-face { font-family: "Lumiere Sans"; src: url(/fonts/DejaVuSans.ttf); font-display: block; }
+@font-face { font-family: "Lumiere Sans"; src: url(/fonts/DejaVuSans-Bold.ttf); font-weight: 700; font-display: block; }
+@font-face { font-family: "Lumiere Sans"; src: url(/fonts/DejaVuSans-Oblique.ttf); font-style: italic; font-display: block; }
+@font-face { font-family: "Lumiere Sans"; src: url(/fonts/DejaVuSans-BoldOblique.ttf); font-weight: 700; font-style: italic; font-display: block; }
+@font-face { font-family: "Lumiere Serif"; src: url(/fonts/DejaVuSerif.ttf); font-display: block; }
+@font-face { font-family: "Lumiere Serif"; src: url(/fonts/DejaVuSerif-Bold.ttf); font-weight: 700; font-display: block; }
+@font-face { font-family: "Lumiere Serif"; src: url(/fonts/DejaVuSerif-Italic.ttf); font-style: italic; font-display: block; }
+@font-face { font-family: "Lumiere Mono"; src: url(/fonts/DejaVuSansMono.ttf); font-display: block; }
+@font-face { font-family: "Lumiere Condensed"; src: url(/fonts/DejaVuSansCondensed.ttf); font-display: block; }

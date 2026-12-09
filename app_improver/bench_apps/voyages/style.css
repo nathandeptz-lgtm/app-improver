@@ -1,0 +1,18 @@
+@import url(/fonts.css);
+body { font-family: "Lumiere Sans", sans-serif; margin: 0; color: #777; background: #fafaf7; }
+h1, h2, h3 { font-family: "Lumiere Serif", serif; font-weight: 700; color: #2a3b4c; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; background: #2a3b4c; }
+header nav span, .lang { color: #8899aa; margin-right: 14px; cursor: pointer; }
+.lang.on { color: #fff; }
+.hero { padding: 60px 24px; background: #dfe8e3; }
+.hero h1 { font-size: 44px; margin: 0 0 12px; }
+main { padding: 24px; }
+#trips, #featured { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.card { background: #fff; padding: 16px; border: 1px solid #eee; }
+.card h3 { margin: 0 0 8px; }
+.meta { font-size: 13px; }
+.price { font-family: "Lumiere Mono", monospace; color: #9aa; }
+.btn { display: inline-block; background: #e9b44c; color: #fff; padding: 8px 14px; cursor: pointer; }
+.tools { display: flex; gap: 12px; margin-bottom: 16px; }
+.tools input { padding: 8px; flex: 1; }
+footer { padding: 24px; font-size: 13px; font-family: "Lumiere Condensed", sans-serif; }

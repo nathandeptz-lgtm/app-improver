@@ -27,7 +27,14 @@ chaque correctif.
    Info, Book Actions). Les laisser n'est pas une faute ; en ajouter est du travail perdu.
 8. **Partage** : `og:title`, `og:description`, `og:image` (1200×630), `twitter:card`.
 9. **International** : `hreflang` avec des codes valides (`fr`, `fr-CA`, `x-default`), URL absolues,
-   réciproques entre les versions.
+   réciproques entre les versions. Chaque version cite toutes les autres **et elle-même**, plus un
+   `x-default` ; sans lien retour, Google ignore la paire. `<html lang>` doit dire la même langue que
+   le hreflang. Ne déclare jamais une version qui n'existe pas (retire-la plutôt que de l'inventer).
+   Site multilingue rendu en JavaScript : produis le HTML de chaque langue au build (un fichier par
+   langue et par page), et ne charge que les traductions de la langue de la page. La langue vient de
+   l'URL, jamais du navigateur ni d'un cookie (Google explore sans eux). Polices : `font-display: swap`,
+   ne charge que les graisses et styles réellement utilisés, préfère WOFF2 (et un sous-ensemble de
+   caractères si l'outillage est là), précharge seulement la police du titre principal.
 10. **Images** : `alt` utile, `width`/`height`, formats modernes, noms de fichiers parlants.
 11. Les **Core Web Vitals** (LCP, INP, CLS) comptent aussi : voir le guide performance.
 

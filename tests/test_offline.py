@@ -211,3 +211,24 @@ def test_summarize_lighthouse_odd_items():
         "document-write": {"id": "document-write", "score": 0, "details": {"type": "table", "items": ["bizarre"]}}}}
     out = summarize_lighthouse(lhr)
     assert out["scores"]["performance"] == 50 and len(out["failing_audits"]) == 2
+
+
+def test_hreflang_cluster():
+    from app_improver.seo import hreflang_issues
+    P = "https://voyage-exemple.fr"
+    pages = {
+        "/": {"status": 200, "lang": "fr", "hreflang": [("fr", P + "/"), ("en", P + "/en/"), ("de", P + "/de/")]},
+        "/en/": {"status": 200, "lang": "fr", "hreflang": [("fr", P + "/"), ("en", P + "/en/"), ("x-default", P + "/")]},
+        "/de/": {"status": 200, "lang": "de", "hreflang": []},
+    }
+    out = hreflang_issues(pages, "http://localhost:9", ("voyage-exemple.fr",), status_of=lambda u: 404)
+    codes = {p: sorted(i["code"] for i in v) for p, v in out.items()}
+    assert "hreflang_no_return" in codes["/"]          # /de/ ne renvoie pas
+    assert "hreflang_no_xdefault" in codes["/"]
+    assert "hreflang_lang_mismatch" in codes["/en/"]   # lang=fr sur la page anglaise
+    assert "/de/" not in codes                         # lang=de, comme annoncé : rien à lui reprocher
+    ok = {"/": {"status": 200, "lang": "fr", "hreflang": [("fr", P + "/"), ("en", P + "/en/"), ("x-default", P + "/")]},
+          "/en/": {"status": 200, "lang": "en", "hreflang": [("fr", P + "/"), ("en", P + "/en/"), ("x-default", P + "/")]}}
+    assert hreflang_issues(ok, "http://localhost:9", ("voyage-exemple.fr",)) == {}
+    gone = {"/": {"status": 200, "lang": "fr", "hreflang": [("fr", "/"), ("it", "/it/"), ("x-default", "/")]}}
+    assert [i["code"] for i in hreflang_issues(gone, "http://localhost:9", status_of=lambda u: 404)["/"]] == ["hreflang_broken"]

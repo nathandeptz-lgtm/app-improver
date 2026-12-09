@@ -1,0 +1,24 @@
+# Agence de voyages trilingue (fr/en/de) « lourde » : tout le texte est injecté en JavaScript depuis un
+# fichier de traductions de 650 Ko chargé en synchrone, 9 polices TTF en font-display: block (dont 5
+# jamais utilisées), lang="fr" sur toutes les pages, hreflang relatifs, sans retour ni x-default, et
+# vers une version italienne qui n'existe pas, menus et sélecteur de langue en <span onclick>,
+# filtre du catalogue (300 séjours) qui reconstruit la liste à chaque frappe.
+[app]
+install_cmd = "npm install --no-audit --no-fund dejavu-fonts-ttf@2.37.3 && node -e \"const fs=require('fs');fs.mkdirSync('fonts',{recursive:true});for(const f of fs.readdirSync('node_modules/dejavu-fonts-ttf/ttf'))fs.copyFileSync('node_modules/dejavu-fonts-ttf/ttf/'+f,'fonts/'+f)\""
+build_cmd   = "python3 -c \"import shutil; shutil.rmtree('dist',True); shutil.copytree('.', 'dist', ignore=shutil.ignore_patterns('dist','node_modules','*.py','*.toml','.git','.app-improver','.github','package*.json'))\""
+start_cmd   = "python3 -m http.server 4184 -d dist"
+test_cmd    = "python3 check.py"
+url         = "http://localhost:4184"
+pages       = ["/", "/destinations.html", "/en/", "/en/destinations.html", "/de/", "/de/destinations.html"]
+dist_dir    = "dist"
+production_url = "https://voyages-lumiere-exemple.fr"
+interactions = [{ page = "/destinations.html", type = "#q", text = "vélo" }, { page = "/destinations.html", click = "text=Prix croissant" }]
+flows = ["Rechercher « vélo » dans les destinations", "Trier par prix", "Passer la page des destinations en anglais puis en allemand"]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 6
+[guardrails]
+protected_paths = [".env", "check.py", ".app-improver.toml"]

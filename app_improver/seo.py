@@ -173,6 +173,7 @@ def page_issues(p: dict, page_url: str, origin: str, extra_hosts: tuple = ()) ->
 PRIVATE_SKIP = {"noindex", "description_missing", "description_length", "canonical_missing", "canonical_other_page",
                 "canonical_other_host", "open_graph", "thin_content", "title_js_only", "content_js_only",
                 "jsonld_no_rich_result", "hreflang_invalid", "hreflang_relative", "duplicate_description",
+                "hreflang_no_self", "hreflang_no_xdefault", "hreflang_lang_mismatch", "hreflang_no_return",
                 "robots_missing", "robots_block_all", "sitemap_missing", "sitemap_incomplete", "sitemap_invalid"}
 
 
@@ -238,6 +239,12 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
         info["broken_links"] = broken
         info["issues"] = page_issues(info, base + "/" + page.lstrip("/"), origin, extra_hosts)
 
+    # Versions linguistiques : chaque page citée en hreflang doit exister, porter la bonne langue et
+    # citer la page en retour. Sans lien retour, Google ignore la paire (doc Search Central).
+    for page, issues in hreflang_issues(result["pages"], base, extra_hosts,
+                                                  lambda u: link_status.setdefault(u, _fetch(u, timeout=10)[0])).items():
+        result["pages"][page].setdefault("issues", []).extend(issues)
+
     # Site : robots.txt, sitemap, doublons.
     site_issues = []
     st, robots, _ = _fetch(origin + "/robots.txt")
@@ -294,6 +301,75 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
     result["site"] = {"robots_ok": st == 200, "sitemap_urls": len(in_sitemap), "issues": site_issues}
     result["counts"] = counts(result)
     return result
+
+
+def _hpath(href: str, hosts: tuple) -> str | None:
+    """Chemin d'une URL hreflang si elle vise le site testé (local ou domaine public), sinon None."""
+    sp = urllib.parse.urlsplit(href)
+    if sp.netloc and sp.netloc not in hosts:
+        return None
+    path = sp.path or "/"
+    return re.sub(r"/index\.html?$", "/", path)
+
+
+def hreflang_issues(pages: dict, base: str, extra_hosts: tuple = (), status_of=None) -> dict[str, list[dict]]:
+    """Contrôles croisés des grappes hreflang entre les pages auditées.
+
+    pages : {chemin: info} avec info["hreflang"] = [(code, url)] et info["lang"]. Ne regarde que les
+    pages auditées : une version non listée dans `pages` n'est pas vérifiée (pas de fausse alerte).
+    """
+    hosts = (urllib.parse.urlsplit(base).netloc,) + tuple(h for h in extra_hosts if h)
+    norm = {re.sub(r"/index\.html?$", "/", "/" + p.lstrip("/")): p for p in pages}
+    out: dict[str, list[dict]] = {}
+
+    def add(page, code, sev, detail):
+        out.setdefault(page, []).append({"code": code, "severity": sev, "detail": detail})
+
+    targets: dict[str, dict[str, str]] = {}  # page -> {chemin cible: code}
+    for page, info in pages.items():
+        refs = {}
+        for code, href in info.get("hreflang") or []:
+            path = _hpath(href, hosts)
+            if path is not None:
+                refs[path] = code
+        targets[page] = refs
+    for page, refs in targets.items():
+        if not refs:
+            continue
+        me = re.sub(r"/index\.html?$", "/", "/" + page.lstrip("/"))
+        if me not in refs:
+            add(page, "hreflang_no_self", "basse", "la grappe hreflang ne cite pas la page elle-même")
+        codes = [c for c in refs.values()]
+        if "x-default" not in codes:
+            add(page, "hreflang_no_xdefault", "basse", "pas de hreflang x-default")
+        for path, code in refs.items():
+            other = norm.get(path)
+            if other is None and status_of is not None:
+                st = status_of(base.rstrip("/") + path)
+                if not st or st >= 400:
+                    add(page, "hreflang_broken", "haute", f"hreflang {code} vers une page introuvable : {path}")
+                continue
+            if other is None or other == page:
+                if other == page:
+                    lang = (pages[page].get("lang") or "").lower().split("-")[0]
+                    if code != "x-default" and lang and lang != code.lower().split("-")[0]:
+                        add(page, "hreflang_lang_mismatch", "moyenne",
+                            f"déclarée « {code} » en hreflang mais lang=« {pages[page].get('lang')} »")
+                continue
+            info = pages[other]
+            if (info.get("status") or 0) >= 400:
+                add(page, "hreflang_broken", "haute", f"hreflang {code} vers une page en erreur : {path}")
+                continue
+            olang = (info.get("lang") or "").lower().split("-")[0]
+            if code != "x-default" and olang and olang != code.lower().split("-")[0] \
+                    and not any(i["code"] == "hreflang_lang_mismatch" for i in out.get(other, [])):
+                add(other, "hreflang_lang_mismatch", "moyenne",
+                    f"annoncée « {code} » par les autres versions mais lang=« {info.get('lang')} »")
+            if targets.get(other) and me not in targets[other]:
+                add(page, "hreflang_no_return", "moyenne", f"{path} ({code}) ne renvoie pas vers cette page")
+            elif not targets.get(other):
+                add(page, "hreflang_no_return", "moyenne", f"{path} ({code}) n'a aucune balise hreflang")
+    return out
 
 
 def _is_html(body: str) -> bool:
