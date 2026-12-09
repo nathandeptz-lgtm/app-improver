@@ -1,0 +1,7 @@
+body { font-family: system-ui, sans-serif; margin: 0; padding: 0 1rem; }
+.top { background: #2e7d32; color: #9ccc9c; padding: .5rem; } .top a { color: #a5d6a7; }
+.titre { font-size: 1.8rem; font-weight: 700; margin: 1rem 0; }
+.pale { color: #b0b0b0; }
+.ligne { display: flex; gap: 1rem; border-bottom: 1px solid #eee; padding: 2px 0; font-size: .8rem; }
+.dl { color: #fff; background: #81c784; padding: 0 4px; cursor: pointer; }
+label { display: block; margin-top: .5rem; } button { margin-top: 1rem; padding: .5rem 1rem; }

@@ -70,6 +70,9 @@ async def lighthouse_once(url: str, form_factor: str, out_dir: Path | None) -> d
     ]
     if form_factor == "desktop":
         flags.append("--preset=desktop")
+    from . import auth
+    if auth.headers():  # pages privées : Lighthouse envoie le cookie de session
+        flags.append("--extra-headers=" + json.dumps(auth.headers()))
     proc = await asyncio.create_subprocess_exec(
         *flags, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
     )
@@ -283,7 +286,9 @@ async def content_snapshot(url: str) -> dict | None:
         except Exception:  # noqa: BLE001
             browser = await p.chromium.launch(channel="chrome")
         try:
-            pg = await browser.new_page(viewport={"width": 1280, "height": 900})
+            from . import auth
+            ctx = await browser.new_context(viewport={"width": 1280, "height": 900}, **auth.context_options())
+            pg = await ctx.new_page()
             await pg.goto(url, wait_until="networkidle", timeout=60_000)
             return await pg.evaluate(CONTENT_JS)
         except Exception:  # noqa: BLE001

@@ -41,7 +41,9 @@ async def _one_run(base_url: str, steps: list[dict], cpu_slowdown: int) -> list[
         except Exception:  # noqa: BLE001
             browser = await pw.chromium.launch(channel="chrome")
         try:
-            ctx = await browser.new_context(viewport={"width": 412, "height": 900}, has_touch=True)
+            from . import auth
+            ctx = await browser.new_context(viewport={"width": 412, "height": 900}, has_touch=True,
+                                            **auth.context_options())
             await ctx.add_init_script(OBSERVER_JS)
             for step in steps:
                 page = await ctx.new_page()

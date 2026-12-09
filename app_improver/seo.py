@@ -51,7 +51,8 @@ PAGE_JS = """
 
 
 def _fetch(url: str, timeout: int = 15) -> tuple[int, str, dict]:
-    req = urllib.request.Request(url, headers={"User-Agent": "app-improver-seo/1.0"})
+    from . import auth
+    req = urllib.request.Request(url, headers={"User-Agent": "app-improver-seo/1.0", **auth.headers()})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (URL de l'appli locale)
             return r.status, r.read(2_000_000).decode("utf-8", "replace"), dict(r.headers)
@@ -167,7 +168,16 @@ def page_issues(p: dict, page_url: str, origin: str, extra_hosts: tuple = ()) ->
     return out
 
 
-async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, production_url: str = "") -> dict:
+# Pages privées (derrière une connexion) : elles ne doivent pas être indexées, donc les contrôles
+# d'indexation n'ont pas de sens ; on garde ce qui sert l'utilisateur (titre, langue, mobile, liens).
+PRIVATE_SKIP = {"noindex", "description_missing", "description_length", "canonical_missing", "canonical_other_page",
+                "canonical_other_host", "open_graph", "thin_content", "title_js_only", "content_js_only",
+                "jsonld_no_rich_result", "hreflang_invalid", "hreflang_relative", "duplicate_description",
+                "robots_missing", "robots_block_all", "sitemap_missing", "sitemap_incomplete", "sitemap_invalid"}
+
+
+async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, production_url: str = "",
+                    private: bool = False) -> dict:
     """Audit SEO du site : {pages: {page: {..., issues}}, site: {..., issues}, counts}.
 
     production_url : domaine public du site. Un canonical vers lui est normal même quand on teste en local.
@@ -186,8 +196,10 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
         except Exception:  # noqa: BLE001
             browser = await pw.chromium.launch(channel="chrome")
         try:
-            pg = await browser.new_page(viewport={"width": 412, "height": 900},
-                                        user_agent="Mozilla/5.0 (Linux; Android 10) app-improver-seo")
+            from . import auth
+            ctx = await browser.new_context(viewport={"width": 412, "height": 900}, **auth.context_options(),
+                                            user_agent="Mozilla/5.0 (Linux; Android 10) app-improver-seo")
+            pg = await ctx.new_page()
             for page in pages:
                 url = base + "/" + page.lstrip("/")
                 status, raw, headers = _fetch(url)
@@ -275,6 +287,10 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
             if i["code"] in ("canonical_missing", "sitemap_missing"):
                 i["severity"] = "basse"
                 i["detail"] += " (renseigne production_url pour que l'agent puisse le corriger)"
+    if private:
+        for info in result["pages"].values():
+            info["issues"] = [i for i in info.get("issues", []) if i["code"] not in PRIVATE_SKIP]
+        site_issues = [i for i in site_issues if i["code"] not in PRIVATE_SKIP]
     result["site"] = {"robots_ok": st == 200, "sitemap_urls": len(in_sitemap), "issues": site_issues}
     result["counts"] = counts(result)
     return result

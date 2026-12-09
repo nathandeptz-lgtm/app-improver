@@ -254,3 +254,23 @@ Test de régularité (chaque tâche lancée 2 fois) : mêmes résultats aux deux
 Ce que les cycles ont corrigé dans l'agent : mesure de la réactivité aux clics (v0.7), plantage sur les
 pages à grosses images, Sonnet par défaut aussi pour créer des écrans et consigne de périmètre (v0.8),
 détection du texte absent du HTML initial.
+
+## Pages réservées aux clients connectés (v0.9)
+
+Un espace client redirige vers la page de connexion : sans se connecter, Lighthouse, les captures et
+les contrôles ne mesuraient que cette page. Déclare la connexion avec un **compte de test** :
+
+```toml
+[app]
+pages = ["/compte", "/compte/factures"]
+login = { page = "/connexion", steps = [
+    { fill = "#email", text = "$APP_LOGIN_EMAIL" },        # lu dans les secrets de CI
+    { fill = "#mot-de-passe", text = "$APP_LOGIN_PASSWORD" },
+    { click = "text=Se connecter" },
+], success = "text=Mon compte" }
+```
+
+Toutes les mesures se font alors connecté (Lighthouse reçoit le cookie de session), avec reconnexion
+après chaque redémarrage. Le contrôle SEO ignore l'indexation pour ces pages privées. L'agent a
+l'interdiction de toucher à l'authentification pour faciliter une mesure ; l'appli de test « espace »
+vérifie qu'une page privée reste inaccessible sans connexion et qu'un cookie falsifié est refusé.

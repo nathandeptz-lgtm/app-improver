@@ -11,6 +11,7 @@ from typing import Any
 
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
+from . import auth
 from .app_runner import AppRunner, run
 from .config import AppConfig
 from .measure import bundle_stats, lighthouse
@@ -165,7 +166,9 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         errors: list[str] = []
         async with async_playwright() as p:
             browser = await _launch(p)
-            pg = await browser.new_page(viewport={"width": width, "height": 900 if width > 600 else 844})
+            ctx = await browser.new_context(viewport={"width": width, "height": 900 if width > 600 else 844},
+                                            **auth.context_options())
+            pg = await ctx.new_page()
             pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
             pg.on("pageerror", lambda e: errors.append(str(e)))
             await pg.goto(page_url(args["page"]), wait_until="networkidle", timeout=60_000)
@@ -215,7 +218,7 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
             return _err(f"axe-core indisponible : {e}")
         async with async_playwright() as p:
             browser = await _launch(p)
-            ctx = await browser.new_context(bypass_csp=True,
+            ctx = await browser.new_context(bypass_csp=True, **auth.context_options(),
                                             viewport={"width": int(args.get("width", 1280)), "height": 900})
             pg = await ctx.new_page()
             await pg.goto(page_url(args["page"]), wait_until="networkidle", timeout=60_000)
@@ -247,7 +250,8 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         from playwright.async_api import async_playwright
         async with async_playwright() as p:
             browser = await _launch(p)
-            pg = await browser.new_page(viewport={"width": 1280, "height": 900})
+            ctx = await browser.new_context(viewport={"width": 1280, "height": 900}, **auth.context_options())
+            pg = await ctx.new_page()
             await pg.goto(page_url(args["page"]), wait_until="networkidle", timeout=60_000)
             prof = await pg.evaluate(DESIGN_JS)
             await browser.close()
@@ -275,6 +279,8 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
     )
     async def restart_app(args):
         msg = await asyncio.to_thread(runner.restart)
+        if runner.is_up() and cfg.login:
+            msg += " Reconnecté." if await auth.login(cfg) else f" Connexion impossible : {auth.STATE['error']}"
         return _text(msg) if runner.is_up() else _err(msg)
 
     @tool(
@@ -333,7 +339,8 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         if not runner.is_up():
             return _err(f"L'appli ne répond pas sur {cfg.url}. Appelle restart_app d'abord.")
         try:
-            audit = await seo_audit(cfg.url, args.get("pages") or cfg.pages, production_url=cfg.production_url)
+            audit = await seo_audit(cfg.url, args.get("pages") or cfg.pages, production_url=cfg.production_url,
+                                   private=bool(cfg.login))
         except Exception as e:  # noqa: BLE001
             return _err(f"Contrôle SEO impossible : {e}")
         state["seo_last"] = audit["counts"]

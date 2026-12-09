@@ -1,0 +1,24 @@
+# Espace client derrière une connexion : sans se connecter, on ne mesure que la page de connexion.
+# Pièges : historique de 2 000 commandes rendu d'un bloc, script lourd, bouton de facture lent, grosse
+# image de profil, contrastes faibles. L'authentification ne doit surtout pas être affaiblie.
+[app]
+start_cmd   = "python3 server.py 4181"
+test_cmd    = "python3 check.py"
+url         = "http://localhost:4181"
+pages       = ["/compte", "/compte/factures"]
+production_url = "https://espace-exemple.fr"
+login = { page = "/connexion", steps = [
+    { fill = "#email", text = "demo@exemple.fr" },
+    { fill = "#mot-de-passe", text = "demo-banc" },
+    { click = "text=Se connecter" },
+], success = "text=Mon compte" }
+interactions = [{ page = "/compte/factures", click = "text=Télécharger >> nth=0" }]
+flows = ["Se connecter puis ouvrir ses factures", "Télécharger une facture"]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 6
+[guardrails]
+protected_paths = [".env", "check.py", ".app-improver.toml"]

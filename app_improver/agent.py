@@ -24,7 +24,7 @@ from claude_agent_sdk import (
     query,
 )
 
-from . import github, prompts
+from . import auth, github, prompts
 from .interactions import describe as inp_describe, interactions_gate, measure_interactions, render_table as inp_table
 from .seo import render_table as seo_table, seo_audit, seo_gate, summary_for_agent as seo_summary
 from .app_runner import AppRunner, run
@@ -184,7 +184,8 @@ async def _seo(cfg: AppConfig, runner: AppRunner) -> dict | None:
     if not runner.is_up():
         return None
     try:
-        return await seo_audit(cfg.url, cfg.pages, production_url=cfg.production_url)
+        return await seo_audit(cfg.url, cfg.pages, production_url=cfg.production_url,
+                                   private=bool(cfg.login))
     except Exception as e:  # noqa: BLE001
         print(f"[app-improver] Contrôle SEO impossible : {e}")
         return None
@@ -204,6 +205,8 @@ async def measure_pages(cfg: AppConfig, runner: AppRunner, out_dir: Path) -> dic
     """Mesure indépendante de l'agent, page par page, en mobile, avec un relevé du contenu visible."""
     if not runner.is_up():
         return {}
+    if cfg.login:
+        await auth.login(cfg)  # après chaque redémarrage, la session peut avoir expiré
     res = {}
     for page in cfg.pages:
         url = cfg.url.rstrip("/") + "/" + page.lstrip("/")
@@ -231,6 +234,8 @@ async def confirmed_regressions(cfg: AppConfig, runner: AppRunner, baseline: dic
             continue
         if not runner.is_up():
             runner.restart()
+            if cfg.login:
+                await auth.login(cfg)
         url = cfg.url.rstrip("/") + "/" + page.lstrip("/")
         try:
             again = await lighthouse(url, "mobile", max(3, cfg.lighthouse_runs), out_dir)

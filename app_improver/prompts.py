@@ -123,6 +123,11 @@ def _context(cfg: AppConfig, extra: str = "") -> str:
         f"Appli servie sur {cfg.url}. Pages à examiner : {pages}.\n"
         + ("Commandes du projet :\n" + "\n".join(lines) + "\n" if lines else "")
         + f"Fichiers protégés (ne pas modifier) : {', '.join(cfg.protected_paths)}.\n" + flows
+        + ("Ces pages sont réservées aux utilisateurs connectés : tes outils de mesure (Lighthouse, "
+           "captures, axe, SEO, interactions) se connectent tout seuls avec un compte de test, et "
+           "restart_app reconnecte. Ne modifie JAMAIS l'authentification (contrôle d'accès, "
+           "redirection vers la connexion, cookies de session) pour faciliter une mesure.\n"
+           if cfg.login else "")
         + (f"\n{extra}\n" if extra else "")
     )
 
