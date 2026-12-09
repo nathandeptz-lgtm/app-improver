@@ -14,7 +14,13 @@ flows = [                  # parcours que l'agent revérifie dans le navigateur 
   "Depuis l'accueil, ouvrir un produit et l'ajouter au panier",
   "Se connecter avec le compte de test puis ouvrir Mon compte",
 ]
-production_url = "https://www.mon-site.fr/"   # pour les données terrain CrUX (optionnel)
+production_url = "https://www.mon-site.fr/"   # canonical, sitemap, données terrain CrUX, en-têtes du site public
+interactions = [           # clics et saisies chronométrés (INP en labo, processeur ×4)
+  { page = "/", type = "[placeholder*=Rechercher]", text = "lampe" },
+  { page = "/produits", click = "text=Ajouter au panier >> nth=0" },
+]
+# Pages réservées aux clients : connexion automatique avec un compte de TEST (valeurs $VAR lues dans l'environnement)
+# login = { page = "/connexion", steps = [{ fill = "#email", text = "$TEST_EMAIL" }, { fill = "#mdp", text = "$TEST_PASSWORD" }, { click = "text=Se connecter" }], success = "/compte" }
 
 [measure]
 lighthouse_runs = 3      # médiane de 3 passes
@@ -30,13 +36,16 @@ tbt_ms        = 200
 js_kb         = 170      # poids gzip max du JS
 
 [agent]
-model          = "auto"            # Sonnet 5.5 (audit, improve, review), Opus 5.5 (build)
+model          = "auto"            # Sonnet 5.5 partout (meilleur rapport qualité/prix au banc)
 escalate_model = "claude-opus-5-5" # passe de secours si la première n'aboutit pas
 max_minutes    = 20                # durée max d'une passe
 effort         = "high"  # low | medium | high | xhigh | max
 max_turns      = 120
 max_budget_usd = 10.0    # l'agent s'arrête au-delà
 max_changes    = 5       # améliorations max par PR
+repair_round   = true    # si les garde-fous trouvent une régression, l'agent la corrige avant la PR
+security       = true    # failles connues des dépendances + en-têtes de sécurité
+slow_mobile    = true    # mesure « téléphone lent en 3G lente » avant/après
 
 [guardrails]
 base_branch     = "main"

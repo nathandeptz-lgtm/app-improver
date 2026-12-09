@@ -1,0 +1,43 @@
+# Historique des versions
+
+## 1.0.0 (9 déc. 2026)
+Version stable : README remis au propre, configuration d'exemple complète, banc complet de
+non-régression sur les 18 tâches de test (voir README, « Résultats au banc d'essai »).
+
+## 0.12.0 (9 déc. 2026)
+- Bilan client avant/après en HTML (`bilan.html`), en mots simples.
+- Sécurité de base : failles connues des dépendances (npm audit) et en-têtes de sécurité ; une PR qui
+  ajoute une faille critique ou haute est bloquée, l'agent corrige celles qui existent.
+- Mesure « téléphone lent en 3G lente » avant/après.
+- Commande `suivi` : vrais visiteurs Chrome avant/après une mise en ligne (historique CrUX).
+- Le texte caché dans `<noscript>`/`<template>` ne compte plus comme contenu du HTML initial.
+
+## 0.11.0 (9 déc. 2026), recherche web
+- Diagnostic des clics lents : attente / traitement / affichage et fonction en cause (Long Animation Frames).
+- Parcours réel au clavier (WCAG 2.2) dans le contrôle d'accessibilité.
+- Lighthouse 13 (repli automatique sur la v12), outil `web_guidance` (guides officiels Chrome).
+- robots.txt : Google/Bing et moteurs de réponse IA (recherche ≠ entraînement), CSS/JS bloqués.
+- Guides : Speculation Rules, bfcache, `scheduler.yield()`, Next.js 16, React Compiler 1.0.
+
+## 0.10.0
+- Passe de réparation : l'agent corrige une régression confirmée avant d'ouvrir la PR.
+- Contrôle hreflang croisé (lien retour, langue, x-default, version absente).
+- Tolérance du poids du JS : max(2 Ko, 3 %).
+
+## 0.9.0
+- Pages réservées aux clients connectés (compte de test, cookie transmis à Lighthouse).
+
+## 0.8.0
+- Sonnet 5.5 par défaut partout (même qualité qu'Opus au banc, environ 3 fois moins cher), consigne de périmètre en création d'écran.
+
+## 0.7.0
+- Réactivité aux clics et saisies (INP en labo), bloquante en cas de ralentissement.
+
+## 0.6.0
+- Contrôle SEO technique sans IA, bloquant.
+
+## 0.5.0
+- Choix automatique du modèle, passe de secours Opus, contrôle anti-perte de contenu.
+
+## 0.3.0 – 0.4.0
+- Fonctions reprises des meilleurs agents existants (COMPARATIF.md), étude de 1 000 agents open source.
