@@ -303,6 +303,14 @@ contrôle de poids est désormais max(2 Ko, 3 %).
 
 Banc de contrôle (Sonnet, 4 applis) : score moyen 48,1, 0 régression, 0 test cassé, 0,51 $ par tâche ;
 interactions lentes ramenées à 48-232 ms (départ 1 144-1 792 ms).
+- **Outil `web_guidance`** : l'agent lit à la demande les fiches officielles de l'équipe Chrome
+  ([Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance), Apache-2.0), avec le statut
+  Baseline (compatibilité navigateurs). Seules les fiches sont lues ; leur outil en ligne de commande
+  n'est pas exécuté.
+
+Second banc (Lighthouse 13 + guides, 4 autres applis) : 0 régression, 0,35 $ par tâche ; tableau de bord
+React sous les 200 ms pour la première fois (saisie 1 184 → 176 ms) ; sur l'agenda, le parcours clavier a
+fait trouver et corriger 6 filtres inaccessibles au clavier.
 
 ## Pages réservées aux clients connectés (v0.9)
 
