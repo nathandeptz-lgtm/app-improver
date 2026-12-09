@@ -159,6 +159,19 @@ Si un contrôle bloque, l'agent a **une passe de réparation** pour corriger la 
 commits, puis tout est remesuré. Il écrit aussi `.app-improver/bilan.html`, un bilan avant/après en mots
 simples à montrer à un client ([exemple](docs/exemple-bilan.html)).
 
+## Résultats au banc d'essai (v1.1, interface et fonctions)
+
+| Tâche | Défauts interface et fonctions | Perf | Accessibilité | Régressions | Tests / critères | Coût |
+|---|---|---|---|---|---|---|
+| taches (appli piégée : boutons morts, export qui plante, liens morts, chargement bloqué, mise en page cassée) | **26 → 0** en 3 commits | 98 → 98.5 | 96 → 100 | 0 | ✅ | 0.30 $ |
+| taches@build (recherche + filtre par personne gardés dans l'URL, état vide) | (construction) | = | = | 0 | ✅ critères OK | 0.22 $ |
+| vitrine | 2 → 0 | 100 → 100 | 87.7 → 100 | 0 | ✅ | 0.20 $ |
+| dashboard (React) | 1 → 0 | 73 → 92 | 72 → 100 | 0 | ✅ | 0.41 $ |
+| espace (pages connectées) | 2 → 0 | 87 → 100 | 45.5 → 100 | 0 | ✅ | 0.33 $ |
+| agenda (PWA hors ligne) | 0 → 0 | 52 → 100 | 73 → 100 | 0 | ✅ | 0.29 $ |
+
+6 tâches, 0 régression, 1,75 $ au total (run GitHub Actions 48404923047, 9 décembre 2026).
+
 ## Résultats au banc d'essai (v1.0)
 
 | Tâche | Perf | Accessibilité | Problèmes SEO | Clic le plus lent (ms) | Régressions | Tests / critères | Coût |

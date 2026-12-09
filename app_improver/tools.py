@@ -190,7 +190,8 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         label = args.get("label", "probe")
         if label in ("before", "after"):
             shots_dir.mkdir(parents=True, exist_ok=True)
-            slug = args["page"].strip("/").replace("/", "_") or "home"
+            import re as _re  # nom de fichier sûr partout (artefacts GitHub : ni ?, ni :, ni *…)
+            slug = _re.sub(r"[^A-Za-z0-9._-]+", "_", args["page"].strip("/")).strip("_") or "home"
             path = shots_dir / f"{slug}-{width}-{label}.png"
             path.write_bytes(png)
             if label == "after":
