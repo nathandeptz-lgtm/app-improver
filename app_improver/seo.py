@@ -174,7 +174,8 @@ PRIVATE_SKIP = {"noindex", "description_missing", "description_length", "canonic
                 "canonical_other_host", "open_graph", "thin_content", "title_js_only", "content_js_only",
                 "jsonld_no_rich_result", "hreflang_invalid", "hreflang_relative", "duplicate_description",
                 "hreflang_no_self", "hreflang_no_xdefault", "hreflang_lang_mismatch", "hreflang_no_return",
-                "robots_missing", "robots_block_all", "sitemap_missing", "sitemap_incomplete", "sitemap_invalid"}
+                "robots_missing", "robots_block_all", "sitemap_missing", "sitemap_incomplete", "sitemap_invalid",
+                "robots_blocks_search", "robots_blocks_ai_search", "robots_blocks_resources"}
 
 
 async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, production_url: str = "",
@@ -256,6 +257,8 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
     elif re.search(r"(?ims)user-agent:\s*\*.*?^\s*disallow:\s*/\s*$", robots):
         site_issues.append({"code": "robots_block_all", "severity": "haute",
                             "detail": "robots.txt bloque tout le site (Disallow: /)"})
+    elif st == 200:
+        site_issues += robots_ai_issues(robots, [base + "/" + p.lstrip("/") for p in result["pages"]][:5])
     # robots.txt donne l'URL publique du sitemap (https://mon-site.fr/sitemap.xml) : on la lit sur
     # l'appli testée, sinon un sitemap bien servi en local passerait pour absent.
     sm_path = urllib.parse.urlsplit(sitemaps[0]).path if sitemaps else "/sitemap.xml"
@@ -369,6 +372,36 @@ def hreflang_issues(pages: dict, base: str, extra_hosts: tuple = (), status_of=N
                 add(page, "hreflang_no_return", "moyenne", f"{path} ({code}) ne renvoie pas vers cette page")
             elif not targets.get(other):
                 add(page, "hreflang_no_return", "moyenne", f"{path} ({code}) n'a aucune balise hreflang")
+    return out
+
+
+# Robots des moteurs de réponse IA (recherche, pas entraînement) : les bloquer retire le site de leurs
+# réponses. Bloquer GPTBot / ClaudeBot / Google-Extended (entraînement) ne change rien à la visibilité.
+AI_SEARCH_BOTS = {"OAI-SearchBot": "ChatGPT Search", "Claude-SearchBot": "Claude", "PerplexityBot": "Perplexity"}
+
+
+def robots_ai_issues(robots: str, sample_urls: list[str]) -> list[dict]:
+    """Moteurs de recherche (Google, Bing) et moteurs de réponse IA bloqués par robots.txt ; CSS/JS bloqués."""
+    import urllib.robotparser
+    rp = urllib.robotparser.RobotFileParser()
+    rp.parse(robots.splitlines())
+    out = []
+    urls = sample_urls or ["/"]
+    for bot, label in (("Googlebot", "Google (et AI Overviews / AI Mode)"), ("Bingbot", "Bing")):
+        if not any(rp.can_fetch(bot, u) for u in urls):
+            out.append({"code": "robots_blocks_search", "severity": "haute",
+                        "detail": f"robots.txt bloque {bot} : le site disparaît de {label}"})
+    blocked = [f"{b} ({l})" for b, l in AI_SEARCH_BOTS.items() if not any(rp.can_fetch(b, u) for u in urls)]
+    if blocked:
+        out.append({"code": "robots_blocks_ai_search", "severity": "moyenne",
+                    "detail": "robots.txt bloque des moteurs de réponse IA : " + ", ".join(blocked)
+                              + ". Pour refuser seulement l'entraînement, bloquer GPTBot, ClaudeBot, "
+                                "Google-Extended dans un groupe à part (à confirmer avec le propriétaire du site)."})
+    origin = "{0.scheme}://{0.netloc}".format(urllib.parse.urlsplit(urls[0]))
+    if any(not rp.can_fetch("Googlebot", origin + p) for p in ("/app.js", "/assets/index.js", "/style.css", "/static/main.css")
+           ) and re.search(r"(?im)^\s*disallow:.*(\.js|\.css|/assets|/static)", robots):
+        out.append({"code": "robots_blocks_resources", "severity": "moyenne",
+                    "detail": "robots.txt bloque des fichiers CSS/JS : Google ne peut pas afficher la page comme un visiteur"})
     return out
 
 

@@ -43,3 +43,14 @@ chaque correctif.
 - Changer une URL existante sans redirection 301.
 - Inventer des avis, notes ou prix dans les données structurées : elles doivent refléter la page.
 - Retirer du contenu visible pour « alléger » la page.
+
+## Moteurs de réponse IA (ChatGPT, Claude, Perplexity, Google AI Mode)
+- Google AI Overviews / AI Mode passent par **Googlebot** : bloquer `Google-Extended` ne retire pas le site.
+- Robots de **recherche** (citent le site dans leurs réponses) : `OAI-SearchBot`, `Claude-SearchBot`,
+  `PerplexityBot`. Robots d'**entraînement** (aucun effet sur la visibilité) : `GPTBot`, `ClaudeBot`,
+  `Google-Extended`, `Applebot-Extended`, `CCBot`.
+- Erreur fréquente : une seule liste qui bloque GPTBot **et** OAI-SearchBot. Si le propriétaire veut
+  refuser l'entraînement, garde ce refus et sépare les groupes (le groupe `*` ne s'applique pas à un
+  robot qui a son propre groupe). Ne débloque jamais un robot d'entraînement de toi-même.
+- Contenu présent dans le HTML initial (les robots IA exécutent peu ou pas le JavaScript), titres
+  clairs, réponses directes en début de section, données structurées cohérentes avec le texte visible.

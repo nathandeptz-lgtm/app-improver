@@ -270,3 +270,17 @@ def test_guidance_search():
     assert "identify-inp-causes" in guidance.search("clic lent INP")
     assert guidance.search("priorité image")[0] == "optimize-image-priority"
     assert guidance.search("zzz") == []
+
+
+def test_robots_ai():
+    from app_improver.seo import robots_ai_issues
+    u = ["https://x.fr/", "https://x.fr/a.html"]
+    shared = "User-agent: GPTBot\nUser-agent: OAI-SearchBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n"
+    codes = [i["code"] for i in robots_ai_issues(shared, u)]
+    assert codes == ["robots_blocks_ai_search"]
+    good = "User-agent: GPTBot\nUser-agent: ClaudeBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n"
+    assert robots_ai_issues(good, u) == []
+    bad = "User-agent: *\nDisallow: /\n"
+    assert "robots_blocks_search" in [i["code"] for i in robots_ai_issues(bad, u)]
+    res = "User-agent: *\nDisallow: /assets/\n"
+    assert [i["code"] for i in robots_ai_issues(res, u)] == ["robots_blocks_resources"]
