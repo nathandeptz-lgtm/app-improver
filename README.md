@@ -308,6 +308,12 @@ interactions lentes ramenées à 48-232 ms (départ 1 144-1 792 ms).
   Baseline (compatibilité navigateurs). Seules les fiches sont lues ; leur outil en ligne de commande
   n'est pas exécuté.
 
+- **Moteurs de réponse IA** : le contrôle SEO vérifie que robots.txt ne bloque ni Google/Bing, ni par
+  erreur les robots de *recherche* de ChatGPT, Claude et Perplexity (souvent bloqués avec les robots
+  d'*entraînement* dans une même liste), ni les fichiers CSS/JS. Au banc, sur un robots.txt du
+  propriétaire qui les liste explicitement, l'agent ne touche pas à ce choix et le signale (bon
+  comportement : c'est une décision du propriétaire). Source : [robots.txt et IA](https://aicrawlercheck.com/blog/robots-txt-best-practices-ai-seo).
+
 Second banc (Lighthouse 13 + guides, 4 autres applis) : 0 régression, 0,35 $ par tâche ; tableau de bord
 React sous les 200 ms pour la première fois (saisie 1 184 → 176 ms) ; sur l'agenda, le parcours clavier a
 fait trouver et corriger 6 filtres inaccessibles au clavier.
