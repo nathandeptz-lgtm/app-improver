@@ -201,3 +201,13 @@ def test_seo_js_only_text():
     assert "content_js_only" in codes
     codes = {i["code"] for i in page_issues(_seo_page(title=None, raw_title_ok=False), "http://x/", "")}
     assert "title_missing" in codes and "title_js_only" not in codes
+
+
+def test_summarize_lighthouse_odd_items():
+    from app_improver.measure import summarize_lighthouse
+    lhr = {"categories": {"performance": {"score": 0.5}}, "audits": {
+        "network-dependency-tree-insight": {"id": "network-dependency-tree-insight", "score": 0,
+                                            "details": {"type": "network-tree", "items": {"a": {"url": "x"}}}},
+        "document-write": {"id": "document-write", "score": 0, "details": {"type": "table", "items": ["bizarre"]}}}}
+    out = summarize_lighthouse(lhr)
+    assert out["scores"]["performance"] == 50 and len(out["failing_audits"]) == 2

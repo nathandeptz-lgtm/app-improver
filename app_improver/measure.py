@@ -39,6 +39,11 @@ def summarize_lighthouse(lhr: dict) -> dict:
         details = a.get("details") or {}
         item = {"id": a["id"], "title": a.get("title"), "value": a.get("displayValue")}
         items = details.get("items") or []
+        # Certains audits (arbre de dépendances réseau, document.write…) ont des « items » qui ne sont pas
+        # une liste : constaté au banc, toute la mesure du site plantait.
+        if not isinstance(items, list):
+            items = list(items.values()) if isinstance(items, dict) else []
+        items = [it for it in items if isinstance(it, dict)]
         if items:
             item["examples"] = []
             for it in items[:3]:
