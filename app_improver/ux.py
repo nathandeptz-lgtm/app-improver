@@ -83,7 +83,8 @@ UI_JS = r"""
   out.overlapping_text = overlaps;
 
   // Texte trop petit sur mobile
-  out.small_text = mobile ? leaves.filter(el => parseFloat(getComputedStyle(el).fontSize) < 12 && !el.closest('sup,sub,small,footer,[role=contentinfo]'))
+  out.small_text = mobile ? leaves.filter(el => parseFloat(getComputedStyle(el).fontSize) < 12 && !el.closest('sup,sub,small,footer,[role=contentinfo]') &&
+                                  (el.innerText || '').trim().length > 4)  // badges, unités, compteurs : courts et voulus
                                   .slice(0, 5).map(name) : [];
 
   // Cibles tactiles (WCAG 2.5.8 : 24×24 px, ou 24 px d'espace autour ; on vérifie la taille seule, hors liens dans le texte)
@@ -93,8 +94,9 @@ UI_JS = r"""
   // Exception d'espacement de 2.5.8 : une petite cible passe si un cercle de 24 px centré sur elle ne touche aucune autre cible.
   const boxes = targets.map(el => [el, el.getBoundingClientRect()]);
   const near = (el, r) => { const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    return boxes.some(([o, q]) => o !== el && !o.contains(el) && !el.contains(o) &&
-      Math.hypot(Math.max(q.left - cx, 0, cx - q.right), Math.max(q.top - cy, 0, cy - q.bottom)) < 12); };
+    // voisin mesuré ligne par ligne (getClientRects) : un lien sur 3 lignes n'occupe pas son rectangle englobant
+    return boxes.some(([o]) => o !== el && !o.contains(el) && !el.contains(o) && [...o.getClientRects()].some(q =>
+      Math.hypot(Math.max(q.left - cx, 0, cx - q.right), Math.max(q.top - cy, 0, cy - q.bottom)) < 12)); };
   out.small_targets = targets.filter(el => { if ((el.type === 'checkbox' || el.type === 'radio') && el.labels?.length) return false;
                                               const r = el.getBoundingClientRect(); return (r.width < 24 || r.height < 24) && !inline(el) && near(el, r); })
                          .slice(0, 6).map(name);
