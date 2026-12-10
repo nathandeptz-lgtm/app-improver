@@ -173,6 +173,8 @@ def improve_prompt(cfg: AppConfig, focus: str, extra: str = "", selected: list[d
         "garder tes changements pour les gros gains. Avant de conclure, remesure : si une page reste sous "
         "90 en performance mobile et qu'il te reste des changements, attaque la plus grosse opportunité "
         "restante (souvent le temps de blocage : calculs au démarrage, rendu d'une longue liste en une fois). "
+        "Rejoue aussi chaque parcours à garder fonctionnel (run_journeys) : un parcours qui échoue est une "
+        "fonction cassée, prioritaire ; une suppression sans annulation ni confirmation en est une aussi. "
         "Termine avec run_checks au vert."
         + (f"\n\nObjectif chiffré à atteindre : {target_goal}. Continue d'améliorer tant qu'il "
            "n'est pas atteint et qu'il reste des pistes sûres ; ignore la limite du nombre de "

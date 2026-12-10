@@ -15,6 +15,10 @@ sans en inventer qui ne servent pas le produit. Une fonction cassée passe avant
   l'appel ou montre un état d'erreur utile avec « Réessayer ».
 - **Chargement qui ne finit jamais** : un indicateur reste affiché après la fin des requêtes. Cherche
   l'état « chargement » jamais remis à faux (erreur avalée, `finally` manquant) et ajoute un état d'erreur.
+- **Action destructrice sans filet** (supprimer, vider, archiver en un clic) : à traiter comme un défaut,
+  pas comme une option. Le mieux : l'action se fait tout de suite avec un message « … supprimé » et un
+  bouton **Annuler** pendant quelques secondes (pas de boîte de dialogue qui gêne le travail courant) ;
+  sinon une confirmation. Un simple message « supprimé » sans Annuler ne suffit pas.
 - **Formulaire sans bouton d'envoi** : la touche Entrée seule ne suffit pas sur mobile ni pour
   beaucoup d'utilisateurs ; ajoute un bouton au libellé clair.
 
