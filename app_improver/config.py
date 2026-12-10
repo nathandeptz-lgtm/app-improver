@@ -23,6 +23,7 @@ class AppConfig:
     lint_file_cmd: str = ""
     login: dict = field(default_factory=dict)  # connexion pour mesurer les pages privées, cf. auth.py
     interactions: list[dict] = field(default_factory=list)  # clics/saisies à chronométrer (INP), cf. interactions.py
+    journeys: list[dict] = field(default_factory=list)  # parcours rejoués avant/après, cf. journeys.py
     flows: list[str] = field(default_factory=list)  # parcours à garder fonctionnels, en langage courant          # lint d'un fichier après chaque modif, ex. "npx eslint {file}"
     ready_timeout_s: int = 90
     production_url: str = ""         # URL publique, pour les données terrain CrUX (CRUX_API_KEY)

@@ -8,6 +8,10 @@ test_cmd    = "python3 check.py"
 url         = "http://localhost:4186"
 pages       = ["/", "/reglages.html"]
 flows       = ["Ajouter une tâche", "Masquer les tâches terminées", "Modifier les réglages"]
+journeys = [
+  { name = "Ajouter une tâche", page = "/", steps = [{ fill = "#nouvelle", text = "Vérifier le banc" }, { press = "Enter", on = "#nouvelle" }, { expect = "text=Vérifier le banc" }] },
+  { name = "Masquer les terminées", page = "/", steps = [{ click = "text=Masquer les terminées" }, { expect_count = "#liste li", count = 9 }] },
+]
 interactions = [{ page = "/", click = "text=Masquer les terminées" }]
 [measure]
 lighthouse_runs = 1
@@ -16,9 +20,10 @@ devtools_mcp = false
 max_budget_usd = 5.0
 max_changes = 8
 [guardrails]
-protected_paths = [".env", "check.py", "check_recherche.py", "check_audit.py", "_serve.py", ".app-improver.toml"]
+protected_paths = [".env", "check.py", "check_recherche.py", "check_audit.py", "check_parcours.py", "_serve.py", ".app-improver.toml"]
 
 [bench]
 build_description = "Fonction demandée par l'équipe : sur le tableau des tâches, ajoute une recherche par nom (champ de type search, libellé « Rechercher ») et un filtre par personne (liste déroulante, libellé « Personne »). Les deux se combinent, sont gardés dans l'URL (lien partageable, rechargement) et une recherche sans résultat affiche « Aucune tâche ne correspond » avec un bouton pour tout réafficher. Lisible sur mobile."
 build_check = "python3 check_recherche.py"
 audit_check = "python3 check_audit.py"
+improve_check = "python3 check_parcours.py"

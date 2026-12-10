@@ -374,7 +374,8 @@ def describe(a: dict | None, fix: bool = True) -> str:
             "À FAIRE dans cette passe : corrige d'abord ce qui est cassé (fonctions, haute), puis la mise "
             "en page. Un commit par défaut. Pour un bouton qui ne fait rien, cherche ce qu'il devait faire "
             "(libellé, code mort, gestionnaire manquant) avant de le brancher ou de le retirer ; ne retire "
-            "jamais une fonction sans le dire dans follow_ups.") if n else ""
+            "jamais une fonction sans le dire dans follow_ups. Pour chaque fonction réparée, ajoute un parcours qui "
+            "le prouve dans .github/app-improver-parcours.json (outil run_journeys) : il sera rejoué à chaque PR.") if n else ""
 
 
 def render_table(before: dict | None, after: dict | None) -> str:

@@ -86,7 +86,8 @@ def bench_task(app: str) -> tuple[str, dict]:
     name, _, mode = app.partition("@")
     data = tomllib.loads((APPS_DIR / name / ".app-improver.toml").read_text(encoding="utf-8"))
     spec = data.get("bench", {})
-    return name, {"mode": mode or "improve", "description": spec.get(f"{mode}_description", ""),
+    mode = mode or "improve"
+    return name, {"mode": mode, "description": spec.get(f"{mode}_description", ""),
                   "check": spec.get(f"{mode}_check", ""), "setup": spec.get(f"{mode}_setup", "")}
 
 
@@ -144,6 +145,10 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
                         from .ux import counts as ux_counts
                         print(f"  INTERFACE/FONCTIONS {sum(ux_counts(res.ux_before).values())} → "
                               f"{sum(ux_counts(res.ux_after).values()) if res.ux_after else '–'} : {ux_counts(res.ux_after or res.ux_before)}")
+                    if res.journeys_before or res.journeys_after:
+                        jb, ja = res.journeys_before or [], res.journeys_after or []
+                        print(f"  PARCOURS {sum(r['ok'] for r in jb)}/{len(jb)} → {sum(r['ok'] for r in ja)}/{len(ja)} : "
+                              + "; ".join(f"{r['name']} {'OK' if r['ok'] else 'ÉCHEC ' + r['error'][:120]}" for r in ja))
                     bilan = repo / ".app-improver" / "bilan.html"
                     if bilan.exists():
                         print(f"  BILAN client : {len(bilan.read_text(encoding='utf-8'))} caractères")

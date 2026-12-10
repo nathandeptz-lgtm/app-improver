@@ -112,6 +112,9 @@ def system(playbook_dir: str) -> str:
               "cibles tactiles, cohérence du design) et sur les fonctions (boutons sans effet ou qui plantent, liens "
               "morts, erreurs JavaScript, chargements bloqués). Pars de ses constats plutôt que d'une impression "
               "sur une capture ; une PR qui ajoute un de ces défauts est bloquée")
+    lines += ("\n- outil run_journeys : rejoue des parcours utilisateur (clics, saisies, vérifications). Quand tu "
+              "répares ou construis une fonction, écris son parcours dans .github/app-improver-parcours.json "
+              "(liste JSON de {name, page, steps}) et vérifie qu'il passe : il deviendra un test rejoué à chaque PR")
     lines += ("\n- outil web_guidance : guides officiels et à jour de l'équipe Chrome (avec compatibilité "
               "navigateurs) ; consulte-le avant d'employer une API récente ou quand le guide local ne suffit pas")
     return SYSTEM.replace("{playbooks}", lines)

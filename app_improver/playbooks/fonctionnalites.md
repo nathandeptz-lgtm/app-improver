@@ -39,3 +39,15 @@ Ne propose une fonction que si l'écran la rend utile, avec la preuve (capture, 
 Reste dans le style du produit (`design_profile`), réutilise ses composants, couvre les états
 (vide, chargement, erreur), garde le clavier et les lecteurs d'écran, ajoute un test si le projet en a,
 puis `ux_check` et `measure_interactions` pour prouver que rien n'a régressé.
+
+## 4. Protéger ce qui marche : les parcours
+Chaque fonction réparée ou construite reçoit un parcours dans `.github/app-improver-parcours.json`,
+rejoué à chaque PR (garde-fou) et par `app-improver guard`. Exemple :
+```json
+[{"name": "Trier par échéance", "page": "/", "steps": [
+  {"click": "role=button[name=\"Trier par échéance\"]"},
+  {"expect": "#liste li:first-child >> text=Affûter"}]}]
+```
+Un bon parcours vérifie le **résultat** visible (texte, nombre d'éléments, URL), pas seulement le clic.
+Préfère les sélecteurs stables (rôle et nom accessible, id) aux classes CSS. Mets-le au point avec
+`run_journeys` (argument `journeys`) avant de l'écrire.

@@ -403,3 +403,33 @@ def test_ux_audit_finds_ui_and_function_defects(tmp_path):
     worse = {"interface": {}, "fonctions": {"pages": {"/": {"dead_buttons": ["x", "y", "z"]}}, "dead_links": []}}
     assert ux.ux_gate(a, a) == [] and ux.ux_gate({"fonctions": {"pages": {}}}, worse)
     assert "Interface et fonctions" in ux.render_table(a, a)
+
+
+def test_journeys_run_and_gate(tmp_path):
+    import asyncio
+    import socket
+    import subprocess
+    import sys
+    import time
+    from app_improver import journeys as J
+    (tmp_path / "index.html").write_text(
+        '<!doctype html><html lang=fr><head><meta charset=utf-8><title>t</title></head><body>'
+        '<input id="n" aria-label="n"><ul id="l"></ul><button id="b" onclick="x.y()">Casse</button>'
+        '<script>n.addEventListener("keydown",e=>{if(e.key==="Enter"){const li=document.createElement("li");'
+        'li.textContent=n.value;l.append(li)}});</script></body></html>', encoding="utf-8")
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+    srv = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "-d", str(tmp_path), "-b", "127.0.0.1"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    js = [{"name": "Ajouter", "steps": [{"fill": "#n", "text": "lait"}, {"press": "Enter", "on": "#n"},
+                                        {"expect_count": "#l li", "count": 1}, {"expect": "text=lait"}]},
+          {"name": "Bouton", "steps": [{"click": "#b"}]}]
+    try:
+        time.sleep(1)
+        r = asyncio.run(J.run_journeys(f"http://127.0.0.1:{port}", js))
+    finally:
+        srv.terminate()
+    assert r[0]["ok"] and not r[1]["ok"] and "x is not defined" in r[1]["error"]
+    broken = [dict(r[0], ok=False, error="e"), r[1]]
+    assert J.gate(r, broken) == ["parcours cassé : « Ajouter » (e)"]
+    assert J.gate([r[0]], r)[0].startswith("parcours ajouté qui ne passe pas")
+    assert "Parcours" in J.render_table(r, r)

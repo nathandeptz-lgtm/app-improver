@@ -19,7 +19,7 @@ from .interactions import describe as inp_describe, measure_interactions as _mea
 from .seo import seo_audit, summary_for_agent
 
 SERVER_NAME = "improver"
-READ_ONLY_BASENAMES = ("measure_performance", "ux_check", "screenshot", "check_accessibility", "bundle_report", "seo_check", "measure_interactions", "web_guidance",
+READ_ONLY_BASENAMES = ("measure_performance", "ux_check", "run_journeys", "screenshot", "check_accessibility", "bundle_report", "seo_check", "measure_interactions", "web_guidance",
                        "design_profile", "run_checks")
 TOOL_BASENAMES = READ_ONLY_BASENAMES + ("restart_app", "commit_change", "undo_last_change")
 TOOL_NAMES = [f"mcp__{SERVER_NAME}__{n}" for n in TOOL_BASENAMES]
@@ -417,6 +417,25 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         return _text(f"{len(ux.issues(a))} défaut(s).\n" + ux.summary(a, 40))
 
     @tool(
+        "run_journeys",
+        "Rejoue des parcours utilisateur dans un vrai navigateur et dit lesquels passent. Sans argument : "
+        "ceux du projet (.app-improver.toml) et de .github/app-improver-parcours.json. Avec `journeys` : "
+        "essaie ceux-là (pour mettre au point un parcours avant de l'écrire dans le fichier). Un parcours = "
+        "{name, page, steps:[…]} ; étapes : goto, click, fill+text, press (+on), select+label, expect, "
+        "expect_not, expect_count+count, expect_url, wait. Sélecteurs Playwright (CSS, text=…, role=…).",
+        {"type": "object", "properties": {"journeys": {"type": "array", "items": {"type": "object"}}}},
+    )
+    async def run_journeys_tool(args):
+        if not runner.is_up():
+            return _err(f"L'appli ne répond pas sur {cfg.url}. Appelle restart_app d'abord.")
+        from . import journeys
+        js = args.get("journeys") or journeys.load(repo, cfg)
+        if not js:
+            return _text("Aucun parcours. Écris-en dans " + journeys.FILE + " (liste JSON de {name, page, steps}).")
+        res = await journeys.run_journeys(cfg.url, js)
+        return _text("\n".join(("✅ " if r["ok"] else "❌ ") + r["name"] + ("" if r["ok"] else f" : {r['error']}") for r in res))
+
+    @tool(
         "undo_last_change",
         "Annule les modifications non enregistrées (si dirty=true) ou, sinon, le dernier commit créé "
         "par commit_change. À utiliser quand une piste n'apporte rien ou casse quelque chose.",
@@ -435,7 +454,7 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         state.setdefault("reverted", []).append(last)
         return _text(f"Commit {last['sha']} ({last['message']}) annulé.")
 
-    return [measure_performance, ux_check, screenshot, check_accessibility, bundle_report, seo_check, measure_interactions, web_guidance, design_profile, run_checks,
+    return [measure_performance, ux_check, run_journeys_tool, screenshot, check_accessibility, bundle_report, seo_check, measure_interactions, web_guidance, design_profile, run_checks,
             restart_app, commit_change, undo_last_change]
 
 

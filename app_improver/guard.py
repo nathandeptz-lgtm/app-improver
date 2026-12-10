@@ -11,15 +11,17 @@ import tempfile
 from pathlib import Path
 
 from . import github
-from .agent import _inp, _seo, confirmed_regressions, measure_pages, resolve_pages
+from .agent import _inp, _seo, _ux, confirmed_regressions, measure_pages, resolve_pages
 from .app_runner import AppRunner, run
 from .config import AppConfig
 from .measure import bundle_gate, bundle_stats
 from .interactions import interactions_gate, render_table as inp_table
 from .seo import render_table as seo_table, seo_gate
+from .journeys import gate as journeys_gate, load as load_journeys, render_table as journeys_table, run_journeys
+from .ux import render_table as ux_table, ux_gate
 
 
-async def measure_tree(tree: Path, cfg: AppConfig, out: Path, baseline: dict | None = None):
+async def measure_tree(tree: Path, cfg: AppConfig, out: Path, baseline: dict | None = None, journeys: list | None = None):
     if cfg.install_cmd:
         run(cfg.install_cmd, tree)
     runner = AppRunner(tree, cfg)
@@ -29,7 +31,10 @@ async def measure_tree(tree: Path, cfg: AppConfig, out: Path, baseline: dict | N
         resolve_pages(cfg, runner)
         pages = await measure_pages(cfg, runner, out)
         confirmed = await confirmed_regressions(cfg, runner, baseline, pages, out) if baseline is not None else []
-        extras = {"seo": await _seo(cfg, runner), "inp": await _inp(cfg, runner)}
+        extras = {"seo": await _seo(cfg, runner), "inp": await _inp(cfg, runner),
+                  "ux": await _ux(cfg, runner) if cfg.ux else None,
+                  # parcours de la branche, rejoués sur la base aussi : un parcours nouveau peut y échouer
+                  "journeys": await run_journeys(cfg.url, journeys) if journeys and runner.is_up() else None}
     finally:
         runner.stop()
     bundle = bundle_stats(tree / cfg.dist_dir) if cfg.dist_dir else None
@@ -46,8 +51,9 @@ async def run_guard(repo: Path, base: str | None, pr_number: int | None) -> int:
     try:
         subprocess.run(["git", "worktree", "add", "--detach", str(tmp / "base"), base],
                        cwd=repo, check=True, capture_output=True)
-        before, b_before, x_b = await measure_tree(tmp / "base", cfg, out / "lighthouse-base")
-        after, b_after, confirmed, x_a = await measure_tree(repo, cfg, out / "lighthouse", baseline=before)
+        js = load_journeys(repo, cfg)
+        before, b_before, x_b = await measure_tree(tmp / "base", cfg, out / "lighthouse-base", journeys=js)
+        after, b_after, confirmed, x_a = await measure_tree(repo, cfg, out / "lighthouse", baseline=before, journeys=js)
     finally:
         subprocess.run(["git", "worktree", "remove", "--force", str(tmp / "base")], cwd=repo, capture_output=True)
         shutil.rmtree(tmp, ignore_errors=True)
@@ -76,6 +82,12 @@ async def run_guard(repo: Path, base: str | None, pr_number: int | None) -> int:
     if x_b["inp"]:
         lines.append("\n" + inp_table(x_b["inp"], x_a["inp"]))
         problems += interactions_gate(x_b["inp"], x_a["inp"])
+    if x_b.get("ux"):
+        lines.append("\n" + ux_table(x_b["ux"], x_a.get("ux")))
+        problems += ux_gate(x_b["ux"], x_a.get("ux"))
+    if x_a.get("journeys"):
+        lines.append("\n" + journeys_table(x_b.get("journeys"), x_a["journeys"]))
+        problems += journeys_gate(x_b.get("journeys"), x_a["journeys"])
     lines.append("\n### " + ("⚠️ Régressions\n\n" + "\n".join(f"- {p}" for p in problems)
                              if problems else "✅ Aucune régression au-delà du bruit"))
     body = "\n".join(lines)

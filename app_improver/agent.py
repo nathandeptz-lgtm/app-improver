@@ -28,6 +28,7 @@ from . import auth, github, prompts
 from .interactions import describe as inp_describe, interactions_gate, measure_interactions, render_table as inp_table
 from .security import describe as security_describe, render_table as security_table, security_audit, security_gate
 from .ux import describe as ux_describe, ux_audit, ux_gate, render_table as ux_table
+from .journeys import describe as journeys_describe, gate as journeys_gate, load as load_journeys, render_table as journeys_table, run_journeys
 from .seo import render_table as seo_table, seo_audit, seo_gate, summary_for_agent as seo_summary
 from .app_runner import AppRunner, run
 from .config import AppConfig
@@ -95,6 +96,8 @@ class RunResult:
     slow_after: dict | None = None
     ux_before: dict | None = None
     ux_after: dict | None = None
+    journeys_before: list | None = None
+    journeys_after: list | None = None
 
 
 def git(repo: Path, *args: str, check: bool = True) -> str:
@@ -196,6 +199,16 @@ async def _seo(cfg: AppConfig, runner: AppRunner) -> dict | None:
                                    private=bool(cfg.login))
     except Exception as e:  # noqa: BLE001
         print(f"[app-improver] Contrôle SEO impossible : {e}")
+        return None
+
+
+async def _journeys(repo: Path, cfg: AppConfig, runner: AppRunner) -> list | None:
+    if not runner.is_up():
+        return None
+    try:
+        return await run_journeys(cfg.url, load_journeys(repo, cfg))
+    except Exception as e:  # noqa: BLE001
+        print(f"[app-improver] Parcours impossibles à rejouer : {e}")
         return None
 
 
@@ -303,6 +316,8 @@ def render_pr_body(r: RunResult, mode: str) -> str:
                      f"{r.slow_before['LCP_s']} → {a.get('LCP_s', '–')} s\n")
     if r.ux_before:
         lines.append(ux_table(r.ux_before, r.ux_after))
+    if r.journeys_before or r.journeys_after:
+        lines.append(journeys_table(r.journeys_before, r.journeys_after))
     if r.security_before:
         lines.append(security_table(r.security_before, r.security_after))
     if r.bundle_before:
@@ -449,6 +464,8 @@ async def run_agent(
         sec_after = None
         ux_before = await _ux(cfg, runner) if cfg.ux else None
         ux_after = None
+        jr_before = await _journeys(repo, cfg, runner)
+        jr_after = None
         slow_before = await slow_mobile(cfg.url, cfg.pages[0]) if cfg.slow_mobile and cfg.pages and mode != "review" else None
         slow_after = None
         rules_path = repo / cfg.rules_file
@@ -476,6 +493,7 @@ async def run_agent(
             "Contrôle SEO technique au départ (outil seo_check) :\n" + seo_summary(seo_before, 25) if seo_before else "",
             security_describe(sec_before),
             ux_describe(ux_before, fix=mode not in ("audit", "review")),
+            journeys_describe(jr_before) if mode != "review" else "",
             (f"Téléphone d'entrée de gamme en 3G lente ({slow_before['page']}) : premier affichage {slow_before['FCP_s']} s, "
              f"plus gros élément {slow_before['LCP_s']} s. Le poids des pages et le nombre d'allers-retours réseau "
              "y comptent bien plus qu'en 4G.") if slow_before else "",
@@ -602,7 +620,9 @@ async def run_agent(
             if cfg.security:
                 sec_after = await asyncio.to_thread(security_audit, repo, cfg.url, cfg.production_url)
                 regs += security_gate(sec_before, sec_after)
-            nonlocal ux_after
+            nonlocal ux_after, jr_after
+            jr_after = await _journeys(repo, cfg, runner)
+            regs += journeys_gate(jr_before, jr_after)
             if ux_before is not None:
                 ux_after = await _ux(cfg, runner)
                 regs += ux_gate(ux_before, ux_after)
@@ -653,7 +673,7 @@ async def run_agent(
         visual=state.get("visual", {}), axe=state.get("axe", {}), field_data=field_data, cost_usd=cost,
         bundle_before=bundle_before, bundle_after=bundle_after, seo_before=seo_before, seo_after=seo_after, inp_before=inp_before, inp_after=inp_after,
         security_before=sec_before, security_after=sec_after, slow_before=slow_before, slow_after=slow_after,
-        ux_before=ux_before, ux_after=ux_after,
+        ux_before=ux_before, ux_after=ux_after, journeys_before=jr_before, journeys_after=jr_after,
         duration_s=round(_time.time() - t0, 1),
         start_sha=start_sha, target_missing=missing if goal else None, rounds=rounds, models_used=models_used,
         spec=(out_dir / "spec.md").read_text(encoding="utf-8")[:6000] if (mode == "build" and (out_dir / "spec.md").exists()) else "",
