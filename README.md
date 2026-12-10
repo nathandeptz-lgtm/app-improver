@@ -163,6 +163,14 @@ Si un contrôle bloque, l'agent a **une passe de réparation** pour corriger la 
 commits, puis tout est remesuré. Il écrit aussi `.app-improver/bilan.html`, un bilan avant/après en mots
 simples à montrer à un client ([exemple](docs/exemple-bilan.html)).
 
+## Sur une vraie appli (v1.5)
+
+Contrôles sans IA passés en lecture seule sur une appli de production privée (7 écrans connectés, mobile et
+bureau) : comparaison visuelle sans bruit (13 vues sur 14 à 0 %), parcours clavier sans fausse alerte, et
+contrôle interface/fonctions ramené de **46 à 11 alertes, toutes basses**, après correction des 10 motifs de
+fausses alertes trouvés (chacun couvert par un test). Banc de non-régression : taches 25 → 0, espace,
+crm (8/9 critères cachés, Échap ajouté au guide depuis), 0 régression.
+
 ## Résultats au banc d'essai (v1.4, vérification de PR)
 
 Deux PR de test, deux essais chacune (run 48590923351) : une PR qui annonce un tri « du plus proche au plus

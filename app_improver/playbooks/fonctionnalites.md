@@ -19,6 +19,9 @@ sans en inventer qui ne servent pas le produit. Une fonction cassée passe avant
   pas comme une option. Le mieux : l'action se fait tout de suite avec un message « … supprimé » et un
   bouton **Annuler** pendant quelques secondes (pas de boîte de dialogue qui gêne le travail courant) ;
   sinon une confirmation. Un simple message « supprimé » sans Annuler ne suffit pas.
+- **Fenêtre (modale) incomplète** : elle doit se fermer par son bouton, par **Échap** et (souvent) par un
+  clic sur le voile, garder le focus à l'intérieur, et le rendre au bouton qui l'a ouverte (motif « dialog »
+  de l'ARIA APG ; `<dialog>` + `showModal()` donne Échap et le focus gratuitement). Écris un parcours pour Échap.
 - **Formulaire sans bouton d'envoi** : la touche Entrée seule ne suffit pas sur mobile ni pour
   beaucoup d'utilisateurs ; ajoute un bouton au libellé clair.
 

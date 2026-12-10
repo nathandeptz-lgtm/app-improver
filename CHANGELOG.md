@@ -1,5 +1,16 @@
 # Historique des versions
 
+## 1.5.0 (10 déc. 2026), fiable sur une vraie appli
+- Commande `init` : écrit `.app-improver.toml` tout seul (Next.js, Vite, Nuxt, SvelteKit, Astro, Angular,
+  CRA, Flask, FastAPI, Django, statique ; npm/pnpm/yarn/bun), lance l'appli, trouve ses pages et sa page de
+  connexion ; aucun secret (compte de test lu dans l'environnement).
+- Contrôle interface essayé sur une vraie appli privée (7 écrans connectés) : **46 → 11 alertes, 0 haute,
+  0 fausse alerte fonctionnelle**. Corrigé : contenu des `<details>` fermés (checkVisibility), éléments
+  sr-only, options de `<select>`, rectangles découpés par les conteneurs qui défilent, liens sur plusieurs
+  lignes, recherche à un seul champ, squelettes paresseux hors écran, espacement des cibles mesuré ligne par
+  ligne, badges et unités très courts. Les 11 restantes sont basses (vraies mais voulues ou mineures).
+- Guide fonctions : fenêtre modale complète (bouton, Échap, focus).
+
 ## 1.4.0 (10 déc. 2026), vérification de PR
 - Mode `verify` : teste une PR (même humaine) dans un vrai navigateur à partir de sa description et de son
   diff, essaie les cas limites, et donne un verdict (vérifiée, en partie, bugs, impossible) avec, pour chaque
