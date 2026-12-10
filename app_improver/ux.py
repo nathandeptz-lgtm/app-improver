@@ -205,6 +205,18 @@ async def _probe_button(ctx, url: str, bid: int, label: str) -> str | None:
         await pg.evaluate(FUNC_JS)  # pose les mêmes repères data-aiu
         await pg.evaluate(OBSERVE_JS)
         pg.on("request", lambda r: reqs.append(r.url))
+        # Sécurité sur une vraie appli : aucune écriture ne part pendant l'exploration. Toute requête qui
+        # modifierait des données (POST, PUT, PATCH, DELETE, actions serveur) est bloquée avant le serveur ;
+        # qu'elle ait été tentée prouve déjà que le bouton fait quelque chose.
+        writes: list[str] = []
+
+        async def guard(route):
+            if route.request.method in ("GET", "HEAD", "OPTIONS"):
+                await route.continue_()
+            else:
+                writes.append(f"{route.request.method} {route.request.url}")
+                await route.abort()
+        await pg.route("**/*", guard)
         popups: list = []
         on_popup = lambda pop: popups.append(pop)  # noqa: E731
         ctx.on("page", on_popup)
@@ -216,6 +228,8 @@ async def _probe_button(ctx, url: str, bid: int, label: str) -> str | None:
         await pg.wait_for_timeout(700)
         ctx.remove_listener("page", on_popup)
         st = await pg.evaluate("() => ({mut: window.__aiu ? window.__aiu.mut : 1, moved: !window.__aiu || location.href !== window.__aiu.t0})")
+        if writes:
+            return None  # il agit (écriture bloquée par nous : l'erreur éventuelle qui suit vient de ce blocage)
         if errors:
             return f"le bouton « {label} » déclenche une erreur JavaScript : {errors[0]}"
         if not st["mut"] and not st["moved"] and not reqs and not popups:

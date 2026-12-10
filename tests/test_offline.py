@@ -506,3 +506,33 @@ def test_ux_no_false_positives_on_real_app_patterns(tmp_path):
     assert "Tri" in ux.summary(a) and "Responsable" not in ux.summary(a) and "ligne" not in ux.summary(a)
     for code in ("ui_clipped", "fn_form_no_submit", "fn_stuck_loading", "ui_small_target"):
         assert code not in c, (code, ux.summary(a))
+
+
+def test_button_probe_never_writes(tmp_path):
+    """Sur une vraie appli, l'exploration des boutons ne doit jamais envoyer d'écriture au serveur."""
+    import asyncio
+    import http.server
+    import threading
+    from app_improver import ux
+    hits = []
+
+    class H(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **k):
+            super().__init__(*a, directory=str(tmp_path), **k)
+
+        def do_POST(self):  # noqa: N802
+            hits.append(self.path); self.send_response(200); self.end_headers()
+
+        def log_message(self, *a):
+            pass
+    (tmp_path / "index.html").write_text(
+        '<!doctype html><html lang=fr><head><meta charset=utf-8><title>t</title></head><body>'
+        '<button onclick="fetch(\'/api/valider\',{method:\'POST\'}).then(r=>r.json())">Valider le dossier</button>'
+        '</body></html>', encoding="utf-8")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        a = asyncio.run(ux.functional_audit(f"http://127.0.0.1:{srv.server_address[1]}", ["/"]))
+    finally:
+        srv.shutdown()
+    assert hits == [] and a["pages"]["/"]["dead_buttons"] == [] and a["pages"]["/"]["buttons_tested"] == 1

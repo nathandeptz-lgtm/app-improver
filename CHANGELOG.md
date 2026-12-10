@@ -10,6 +10,9 @@
   lignes, recherche à un seul champ, squelettes paresseux hors écran, espacement des cibles mesuré ligne par
   ligne, badges et unités très courts. Les 11 restantes sont basses (vraies mais voulues ou mineures).
 - Guide fonctions : fenêtre modale complète (bouton, Échap, focus).
+- Sûr sur une vraie appli : pendant l'exploration des boutons, aucune écriture ne part au serveur (POST, PUT,
+  PATCH, DELETE et actions serveur bloqués avant l'envoi ; leur tentative prouve que le bouton marche).
+- Bilan client après un audit : le plan d'action par priorité, en mots simples.
 
 ## 1.4.0 (10 déc. 2026), vérification de PR
 - Mode `verify` : teste une PR (même humaine) dans un vrai navigateur à partir de sa description et de son

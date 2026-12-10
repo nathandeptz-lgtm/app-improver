@@ -40,6 +40,29 @@ def _visual(r) -> str:
     return thumbnails_html(vd)
 
 
+AREAS = {"performance": "Vitesse", "interface": "Interface", "accessibilite": "Accessibilité", "fonctionnalite": "Fonctions"}
+
+
+def _done_or_plan(r, mode: str, done: str) -> str:
+    """Après une amélioration : ce qui a été fait. Après un audit : le plan, par gravité, en mots simples."""
+    if mode not in ("audit", "verify"):
+        return f"<h2>Ce qui a été fait</h2><ul>{done}</ul>"
+    e = html.escape
+    fs = r.report.get("findings") or []
+    if not fs:
+        return "<h2>Constats</h2><p>Rien d'important à signaler.</p>"
+    order = {"haute": 0, "moyenne": 1, "basse": 2}
+    label = {"haute": "À traiter en premier", "moyenne": "Ensuite", "basse": "Quand il y aura le temps"}
+    out = ["<h2>Ce qu'il faudrait faire</h2>"]
+    for sev in ("haute", "moyenne", "basse"):
+        items = [f for f in fs if f.get("severity") == sev]
+        if items:
+            out.append(f"<h3>{label[sev]} ({len(items)})</h3><ol>" + "".join(
+                f"<li><b>{e(AREAS.get(f.get('area'), f.get('area', '')))}</b> : {e(f.get('problem', ''))}"
+                f"<br><span class=\"sub\">Correctif proposé : {e(f.get('fix', ''))}</span></li>" for f in items) + "</ol>")
+    return "".join(out)
+
+
 def render(r, app_name: str, mode: str) -> str:
     e = html.escape
     rows, bullets = [], []
@@ -109,7 +132,7 @@ table{{border-collapse:collapse;width:100%;font-size:.95rem}} th,td{{text-align:
 <h2>Page par page</h2>
 <table><tr><th>Page</th><th>Vitesse /100</th><th>Affichage principal</th><th>Accessibilité /100</th><th>Référencement /100</th></tr>{''.join(rows)}</table>
 {clicks}
-<h2>Ce qui a été fait</h2><ul>{done}</ul>
+{_done_or_plan(r, mode, done)}
 {sec}{_visual(r)}{watch_html}
 <p class="note">Notes Lighthouse sur 100 (outil de Google) en simulation mobile ; « affichage principal » = temps avant
 que le plus gros élément de la page soit visible (bon : moins de 2,5 s). Les gains réels se confirment chez les
