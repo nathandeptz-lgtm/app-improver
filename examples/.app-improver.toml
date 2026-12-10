@@ -22,6 +22,10 @@ interactions = [           # clics et saisies chronométrés (INP en labo, proce
 # Pages réservées aux clients : connexion automatique avec un compte de TEST (valeurs $VAR lues dans l'environnement)
 # login = { page = "/connexion", steps = [{ fill = "#email", text = "$TEST_EMAIL" }, { fill = "#mdp", text = "$TEST_PASSWORD" }, { click = "text=Se connecter" }], success = "/compte" }
 
+# Parcours rejoués avant/après chaque passe (l'agent en ajoute dans .github/app-improver-parcours.json)
+# journeys = [
+#   { name = "Ajouter au panier", page = "/produits", steps = [{ click = "text=Ajouter >> nth=0" }, { expect = "text=1 article" }] },
+# ]
 [measure]
 lighthouse_runs = 3      # médiane de 3 passes
 max_score_drop  = 3      # baisse tolérée (bruit) avant de bloquer

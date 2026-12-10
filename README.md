@@ -153,11 +153,25 @@ examples/        configuration d'exemple
 | Accessibilité : axe-core WCAG 2.2 + parcours réel au clavier | (rapporté et donné à l'agent) |
 | Failles connues des dépendances, en-têtes de sécurité | une faille critique ou haute est ajoutée |
 | Téléphone lent en 3G lente | (rapporté dans la PR et le bilan) |
+| Parcours utilisateur rejoués (ceux du projet + ceux que l'agent écrit dans `.github/app-improver-parcours.json`) | un parcours qui marchait casse, ou un parcours ajouté ne passe pas |
 | Tests et parcours du projet | un test échoue |
 
 Si un contrôle bloque, l'agent a **une passe de réparation** pour corriger la cause dans ses propres
 commits, puis tout est remesuré. Il écrit aussi `.app-improver/bilan.html`, un bilan avant/après en mots
 simples à montrer à un client ([exemple](docs/exemple-bilan.html)).
+
+## Résultats au banc d'essai (v1.2, parcours utilisateur)
+
+| Tâche | Ce qui est vérifié | Résultat | Coût |
+|---|---|---|---|
+| crm (React) : 9 bugs cachés que seul un parcours révèle (filtre sans effet, pagination qui plante, modale impossible à fermer, formulaire qui refuse en silence, message qui ne part jamais, suppression sans retour, débordement mobile) | 9 critères **non donnés à l'agent** | **9/9**, 4 parcours écrits et verts, 0 régression | 0.27 $ |
+| taches | les fonctions réparées sont protégées par des parcours | 26 → 0 défauts, parcours 2/2 → 6/6 | 0.38 $ |
+| taches@build (recherche + filtre dans l'URL) | critères de la fonction | ✅, 4 parcours ajoutés | 0.32 $ |
+| dashboard (React) | non-régression | perf 76 → 93, accessibilité 72 → 100, parcours 0 → 2/2 | 0.57 $ |
+| espace (pages connectées) | non-régression | perf 90 → 100, accessibilité 45,5 → 100, parcours 0 → 2/2 | 0.21 $ |
+
+Runs GitHub Actions 48563934232, 48570248356 (10 décembre 2026). Au premier essai, crm faisait 8/9 :
+la suppression affichait « supprimé » sans bouton Annuler ; le guide en fait maintenant un défaut à réparer.
 
 ## Résultats au banc d'essai (v1.1, interface et fonctions)
 

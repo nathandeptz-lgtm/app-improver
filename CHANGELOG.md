@@ -1,5 +1,16 @@
 # Historique des versions
 
+## 1.2.0 (10 déc. 2026), parcours utilisateur
+- Parcours rejoués dans un vrai navigateur avant/après chaque passe (outil `run_journeys`) : ceux du projet
+  (`journeys` dans `.app-improver.toml`) et ceux que l'agent écrit pour chaque fonction réparée ou construite
+  dans `.github/app-improver-parcours.json`. Ils restent dans le dépôt et repassent à chaque PR, comme les
+  tests des outils de QA du marché, sans framework à installer.
+- Garde-fou : un parcours qui marchait et casse, ou un parcours ajouté qui échoue, bloque la PR.
+- Mode `guard` (gratuit, sans IA) : ajoute les contrôles interface/fonctions et les parcours.
+- Une suppression sans annulation ni confirmation est traitée comme une fonction cassée.
+- Captures : noms de fichier sûrs (une page avec `?` cassait l'envoi des résultats).
+- Appli de test « crm » (React) aux critères cachés.
+
 ## 1.1.0 (9 déc. 2026), interface et fonctions
 - Contrôle interface sans IA (outil `ux_check`), en 390 et 1280 px : défilement horizontal, textes qui se
   chevauchent ou coupés, images cassées ou déformées, cibles tactiles < 24 px (WCAG 2.5.8 avec son
