@@ -153,12 +153,18 @@ examples/        configuration d'exemple
 | Accessibilité : axe-core WCAG 2.2 + parcours réel au clavier | (rapporté et donné à l'agent) |
 | Failles connues des dépendances, en-têtes de sécurité | une faille critique ou haute est ajoutée |
 | Téléphone lent en 3G lente | (rapporté dans la PR et le bilan) |
+| Régression visuelle : captures du code avant/après en 390 et 1280 px, bruit (dates, carrousels) retiré | (zones changées dans la PR, images avant/après dans le bilan ; l'agent vérifie ses effets de bord) |
 | Parcours utilisateur rejoués (ceux du projet + ceux que l'agent écrit dans `.github/app-improver-parcours.json`) | un parcours qui marchait casse, ou un parcours ajouté ne passe pas |
 | Tests et parcours du projet | un test échoue |
 
 Si un contrôle bloque, l'agent a **une passe de réparation** pour corriger la cause dans ses propres
 commits, puis tout est remesuré. Il écrit aussi `.app-improver/bilan.html`, un bilan avant/après en mots
 simples à montrer à un client ([exemple](docs/exemple-bilan.html)).
+
+## Résultats au banc d'essai (v1.3, régression visuelle)
+
+Captures et comparaison validées en CI sur taches, vitrine et crm (run 48574021154) : 0 régression, crm
+toujours **9/9** sur ses critères cachés, bilan client avec les images avant/après, 0,98 $ au total.
 
 ## Résultats au banc d'essai (v1.2, parcours utilisateur)
 

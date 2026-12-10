@@ -19,7 +19,7 @@ from .interactions import describe as inp_describe, measure_interactions as _mea
 from .seo import seo_audit, summary_for_agent
 
 SERVER_NAME = "improver"
-READ_ONLY_BASENAMES = ("measure_performance", "ux_check", "run_journeys", "screenshot", "check_accessibility", "bundle_report", "seo_check", "measure_interactions", "web_guidance",
+READ_ONLY_BASENAMES = ("measure_performance", "ux_check", "run_journeys", "visual_diff", "screenshot", "check_accessibility", "bundle_report", "seo_check", "measure_interactions", "web_guidance",
                        "design_profile", "run_checks")
 TOOL_BASENAMES = READ_ONLY_BASENAMES + ("restart_app", "commit_change", "undo_last_change")
 TOOL_NAMES = [f"mcp__{SERVER_NAME}__{n}" for n in TOOL_BASENAMES]
@@ -436,6 +436,24 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         return _text("\n".join(("✅ " if r["ok"] else "❌ ") + r["name"] + ("" if r["ok"] else f" : {r['error']}") for r in res))
 
     @tool(
+        "visual_diff",
+        "Compare l'écran actuel aux captures de référence prises par le code au départ (mobile et bureau, "
+        "bruit retiré) : part de pixels changés et zones touchées, page par page. Appelle-le avant de "
+        "conclure : un changement sur une page ou une zone que tu ne voulais pas toucher est un effet de "
+        "bord à corriger (composant partagé, CSS global).",
+        {"type": "object", "properties": {}},
+    )
+    async def visual_diff_tool(args):
+        if not runner.is_up():
+            return _err(f"L'appli ne répond pas sur {cfg.url}. Appelle restart_app d'abord.")
+        from . import visual
+        d = repo / ".app-improver" / "visuel"
+        if not any(d.glob("*-before.png")):
+            return _err("Pas de captures de référence pour cette passe.")
+        await visual.capture(cfg.url, cfg.pages, d, "after")
+        return _text(visual.describe(visual.compare(d, cfg.pages)))
+
+    @tool(
         "undo_last_change",
         "Annule les modifications non enregistrées (si dirty=true) ou, sinon, le dernier commit créé "
         "par commit_change. À utiliser quand une piste n'apporte rien ou casse quelque chose.",
@@ -454,7 +472,7 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         state.setdefault("reverted", []).append(last)
         return _text(f"Commit {last['sha']} ({last['message']}) annulé.")
 
-    return [measure_performance, ux_check, run_journeys_tool, screenshot, check_accessibility, bundle_report, seo_check, measure_interactions, web_guidance, design_profile, run_checks,
+    return [measure_performance, ux_check, run_journeys_tool, visual_diff_tool, screenshot, check_accessibility, bundle_report, seo_check, measure_interactions, web_guidance, design_profile, run_checks,
             restart_app, commit_change, undo_last_change]
 
 

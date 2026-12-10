@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 1.3.0 (10 déc. 2026), régression visuelle
+- Captures prises par le code avant et après (390 et 1280 px, animations coupées), deux captures de
+  référence pour retirer le bruit (dates, carrousels), part de pixels changés et zones touchées.
+- Image « avant | après » avec les zones encadrées : dans `.app-improver/visuel/`, la PR et le bilan client.
+- Outil `visual_diff` : l'agent vérifie ses effets de bord visuels avant de conclure.
+- Pillow devient une dépendance.
+
 ## 1.2.0 (10 déc. 2026), parcours utilisateur
 - Parcours rejoués dans un vrai navigateur avant/après chaque passe (outil `run_journeys`) : ceux du projet
   (`journeys` dans `.app-improver.toml`) et ceux que l'agent écrit pour chaque fonction réparée ou construite
