@@ -1,0 +1,25 @@
+# Carnet clients en React : des bugs que seul un vrai parcours révèle (filtre sans effet à cause d'une
+# dépendance oubliée, pagination qui plante à la dernière page, modale impossible à fermer, formulaire
+# qui refuse en silence, message qui ne disparaît jamais, suppression sans retour), plus une mise en page
+# qui déborde sur mobile. Les critères de check_crm.py ne sont pas donnés à l'agent.
+[app]
+install_cmd = "npm install --no-audit --no-fund"
+build_cmd   = "npm run build"
+start_cmd   = "npm run preview"
+test_cmd    = "python3 check.py"
+url         = "http://localhost:4187"
+pages       = ["/"]
+dist_dir    = "dist"
+flows       = ["Filtrer les contacts actifs", "Parcourir toutes les pages de la liste", "Créer un contact (nom et e-mail obligatoires) puis fermer la fenêtre", "Supprimer un contact"]
+interactions = [{ page = "/", click = "text=Actifs seulement" }]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 8
+[guardrails]
+protected_paths = [".env", "check.py", "check_crm.py", "_serve.py", ".app-improver.toml"]
+
+[bench]
+improve_check = "python3 check_crm.py"

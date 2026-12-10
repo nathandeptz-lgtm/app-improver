@@ -1,0 +1,20 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; color: #1c2430; background: #f3f5f8; }
+.layout { display: flex; }
+aside { width: 280px; min-width: 280px; background: #1f3a5f; color: #fff; min-height: 100vh; padding: 20px; }
+aside a { display: block; color: #cfe0f5; padding: 6px 0; text-decoration: none; }
+main { flex: 1; padding: 20px; }
+.entete { position: sticky; top: 0; z-index: 30; background: #f3f5f8; display: flex; gap: 10px; align-items: center; padding: 10px 0; }
+.entete h1 { margin: 0 auto 0 0; font-size: 24px; }
+button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid #b8c4d4; background: #fff; cursor: pointer; }
+button.primaire { background: #1f6feb; color: #fff; border-color: #1f6feb; }
+button[aria-pressed="true"] { background: #dbe8fb; }
+table { width: 100%; min-width: 720px; border-collapse: collapse; background: #fff; }
+th, td { text-align: left; padding: 10px; border-bottom: 1px solid #e5e9f0; }
+td .suppr { color: #b42318; border: 0; background: none; padding: 4px; }
+.pagination { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.voile { position: fixed; inset: 0; background: rgba(10, 20, 30, .45); z-index: 10; display: grid; place-items: center; }
+.modale { background: #fff; border-radius: 10px; padding: 20px; width: 420px; }
+.modale label { display: block; margin: 10px 0; }
+.modale input { width: 100%; padding: 8px; border: 1px solid #b8c4d4; border-radius: 6px; }
+.toast { position: fixed; bottom: 20px; right: 20px; background: #13795b; color: #fff; padding: 12px 16px; border-radius: 8px; z-index: 40; }
