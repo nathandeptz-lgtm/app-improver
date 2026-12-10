@@ -149,6 +149,9 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
                         jb, ja = res.journeys_before or [], res.journeys_after or []
                         print(f"  PARCOURS {sum(r['ok'] for r in jb)}/{len(jb)} → {sum(r['ok'] for r in ja)}/{len(ja)} : "
                               + "; ".join(f"{r['name']} {'OK' if r['ok'] else 'ÉCHEC ' + r['error'][:120]}" for r in ja))
+                    if res.visual_diff:
+                        print("  VISUEL " + "; ".join(f"{k} {v['share'] * 100:.1f} % ({len(v['zones'])} zone(s))"
+                                                      for k, v in res.visual_diff.items()))
                     bilan = repo / ".app-improver" / "bilan.html"
                     if bilan.exists():
                         print(f"  BILAN client : {len(bilan.read_text(encoding='utf-8'))} caractères")

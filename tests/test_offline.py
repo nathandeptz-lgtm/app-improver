@@ -433,3 +433,19 @@ def test_journeys_run_and_gate(tmp_path):
     assert J.gate(r, broken) == ["parcours cassé : « Ajouter » (e)"]
     assert J.gate([r[0]], r)[0].startswith("parcours ajouté qui ne passe pas")
     assert "Parcours" in J.render_table(r, r)
+
+
+def test_visual_compare_ignores_noise(tmp_path):
+    from PIL import Image, ImageDraw
+    from app_improver import visual as V
+    base = Image.new("RGB", (390, 600), "white")
+    ImageDraw.Draw(base).rectangle((10, 10, 100, 30), fill="black")
+    b2 = base.copy(); ImageDraw.Draw(b2).rectangle((300, 10, 380, 20), fill="red")   # bruit (horloge)
+    after = b2.copy(); ImageDraw.Draw(after).rectangle((20, 300, 300, 400), fill="blue")  # vrai changement
+    ImageDraw.Draw(after).rectangle((300, 10, 380, 20), fill="green")               # bruit encore
+    for img, tag in ((base, "before"), (b2, "before2"), (after, "after")):
+        img.save(tmp_path / f"accueil-390-{tag}.png")
+    r = V.compare(tmp_path, ["/"])["/ @390px"]
+    assert 0.1 < r["share"] < 0.2 and r["zones"] and r["zones"][0].startswith("milieu")
+    assert (tmp_path / "accueil-390-comparaison.jpg").exists()
+    assert "Changements visuels" in V.render_table({"/ @390px": r}) and "base64" in V.thumbnails_html({"/ @390px": r})

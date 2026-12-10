@@ -56,6 +56,7 @@ class AppConfig:
     rules_file: str = "APP_IMPROVER.md"
     memory_file: str = ".github/app-improver-memory.md"  # leçons apprises, mises à jour via les PR
     max_rounds: int = 3              # mode --target : passes successives au plus pour atteindre la cible  # consignes propres au projet, lues à chaque passe
+    visual: bool = True              # captures avant/après comparées (bruit retiré), pour la PR et le bilan
     ux: bool = True                  # interface et fonctions : mise en page, boutons, liens, erreurs (sans IA)
     security: bool = True            # dépendances vulnérables + en-têtes de sécurité (sans IA)
     slow_mobile: bool = True         # une mesure « téléphone lent en 3G lente » avant/après

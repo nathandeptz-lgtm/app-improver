@@ -32,6 +32,14 @@ def _delta(b, a, higher_is_better=True) -> str:
     return f'<span class="{"up" if better else "down"}">{"▲" if better else "▼"}</span>'
 
 
+def _visual(r) -> str:
+    vd = getattr(r, "visual_diff", None)
+    if not vd:
+        return ""
+    from .visual import thumbnails_html
+    return thumbnails_html(vd)
+
+
 def render(r, app_name: str, mode: str) -> str:
     e = html.escape
     rows, bullets = [], []
@@ -102,7 +110,7 @@ table{{border-collapse:collapse;width:100%;font-size:.95rem}} th,td{{text-align:
 <table><tr><th>Page</th><th>Vitesse /100</th><th>Affichage principal</th><th>Accessibilité /100</th><th>Référencement /100</th></tr>{''.join(rows)}</table>
 {clicks}
 <h2>Ce qui a été fait</h2><ul>{done}</ul>
-{sec}{watch_html}
+{sec}{_visual(r)}{watch_html}
 <p class="note">Notes Lighthouse sur 100 (outil de Google) en simulation mobile ; « affichage principal » = temps avant
 que le plus gros élément de la page soit visible (bon : moins de 2,5 s). Les gains réels se confirment chez les
 visiteurs dans les 4 semaines suivant la mise en ligne (commande <code>app-improver suivi</code>).

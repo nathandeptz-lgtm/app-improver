@@ -29,6 +29,7 @@ from .interactions import describe as inp_describe, interactions_gate, measure_i
 from .security import describe as security_describe, render_table as security_table, security_audit, security_gate
 from .ux import describe as ux_describe, ux_audit, ux_gate, render_table as ux_table
 from .journeys import describe as journeys_describe, gate as journeys_gate, load as load_journeys, render_table as journeys_table, run_journeys
+from .visual import capture as visual_capture, compare as visual_compare, render_table as visual_table
 from .seo import render_table as seo_table, seo_audit, seo_gate, summary_for_agent as seo_summary
 from .app_runner import AppRunner, run
 from .config import AppConfig
@@ -98,6 +99,7 @@ class RunResult:
     ux_after: dict | None = None
     journeys_before: list | None = None
     journeys_after: list | None = None
+    visual_diff: dict | None = None
 
 
 def git(repo: Path, *args: str, check: bool = True) -> str:
@@ -316,6 +318,8 @@ def render_pr_body(r: RunResult, mode: str) -> str:
                      f"{r.slow_before['LCP_s']} → {a.get('LCP_s', '–')} s\n")
     if r.ux_before:
         lines.append(ux_table(r.ux_before, r.ux_after))
+    if r.visual_diff:
+        lines.append(visual_table(r.visual_diff))
     if r.journeys_before or r.journeys_after:
         lines.append(journeys_table(r.journeys_before, r.journeys_after))
     if r.security_before:
@@ -466,6 +470,16 @@ async def run_agent(
         ux_after = None
         jr_before = await _journeys(repo, cfg, runner)
         jr_after = None
+        vis_dir = out_dir / "visuel"
+        do_visual = cfg.visual and mode not in ("audit", "review") and runner.is_up() and bool(cfg.pages)
+        if do_visual:
+            try:
+                await visual_capture(cfg.url, cfg.pages, vis_dir, "before")
+                await visual_capture(cfg.url, cfg.pages, vis_dir, "before2")  # pour isoler le bruit
+            except Exception as e:  # noqa: BLE001
+                print(f"[app-improver] Captures de référence impossibles : {e}")
+                do_visual = False
+        visual_diff = None
         slow_before = await slow_mobile(cfg.url, cfg.pages[0]) if cfg.slow_mobile and cfg.pages and mode != "review" else None
         slow_after = None
         rules_path = repo / cfg.rules_file
@@ -653,6 +667,12 @@ async def run_agent(
                     print(f"[app-improver] Après réparation : {len(regressions)} régression(s).")
             if slow_before:
                 slow_after = await slow_mobile(cfg.url, slow_before["page"])
+            if do_visual:
+                try:
+                    await visual_capture(cfg.url, cfg.pages, vis_dir, "after")
+                    visual_diff = visual_compare(vis_dir, cfg.pages)
+                except Exception as e:  # noqa: BLE001
+                    print(f"[app-improver] Comparaison visuelle impossible : {e}")
             # 4. Mémoire : les leçons rejoignent le dépôt via la PR, donc relues par un humain.
             if report.get("lessons"):
                 memory_path.parent.mkdir(parents=True, exist_ok=True)
@@ -673,7 +693,7 @@ async def run_agent(
         visual=state.get("visual", {}), axe=state.get("axe", {}), field_data=field_data, cost_usd=cost,
         bundle_before=bundle_before, bundle_after=bundle_after, seo_before=seo_before, seo_after=seo_after, inp_before=inp_before, inp_after=inp_after,
         security_before=sec_before, security_after=sec_after, slow_before=slow_before, slow_after=slow_after,
-        ux_before=ux_before, ux_after=ux_after, journeys_before=jr_before, journeys_after=jr_after,
+        ux_before=ux_before, ux_after=ux_after, journeys_before=jr_before, journeys_after=jr_after, visual_diff=visual_diff,
         duration_s=round(_time.time() - t0, 1),
         start_sha=start_sha, target_missing=missing if goal else None, rounds=rounds, models_used=models_used,
         spec=(out_dir / "spec.md").read_text(encoding="utf-8")[:6000] if (mode == "build" and (out_dir / "spec.md").exists()) else "",
