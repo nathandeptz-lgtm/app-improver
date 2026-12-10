@@ -449,3 +449,21 @@ def test_visual_compare_ignores_noise(tmp_path):
     assert 0.1 < r["share"] < 0.2 and r["zones"] and r["zones"][0].startswith("milieu")
     assert (tmp_path / "accueil-390-comparaison.jpg").exists()
     assert "Changements visuels" in V.render_table({"/ @390px": r}) and "base64" in V.thumbnails_html({"/ @390px": r})
+
+
+def test_init_detects_stacks(tmp_path):
+    import json
+    from app_improver import init
+    (tmp_path / "package.json").write_text(json.dumps({"scripts": {"build": "next build", "test": "vitest", "lint": "eslint ."},
+                                                       "dependencies": {"next": "16", "react": "19"}}))
+    (tmp_path / "pnpm-lock.yaml").write_text("")
+    c = init.detect(tmp_path)["config"]
+    assert c["install_cmd"].startswith("pnpm") and c["build_cmd"] == "pnpm build" and "-p 3000" in c["start_cmd"]
+    assert c["dist_dir"] == ".next" and c["test_cmd"] == "pnpm test" and c["lint_cmd"] == "pnpm lint"
+    t = init.render_toml(c, "/connexion", ["note"])
+    import tomllib
+    d = tomllib.loads(t)
+    assert d["app"]["login"]["steps"][1]["text"] == "$APP_IMPROVER_PASSWORD" and "@" not in t
+    (tmp_path / "package.json").unlink()
+    (tmp_path / "requirements.txt").write_text("Flask==3.1\n"); (tmp_path / "app.py").write_text("")
+    assert init.detect(tmp_path)["config"]["start_cmd"] == "flask --app app run -p 5000"

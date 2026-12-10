@@ -19,6 +19,7 @@ Claude Sonnet 5.5, avec une passe de secours sur Claude Opus 5.5.
 | `app-improver improve --focus seo` | SEO technique (balises, structure, données structurées). |
 | `app-improver build "Une page Paramètres avec mode sombre"` | Écrit une spec, puis crée l'écran avec tes composants et ton style, ajoute les tests, le mesure, ouvre une PR. Options : `--image maquette.png`, `--issue 12`. |
 | `app-improver review --pr 42` | Lit les commentaires des relecteurs sur la PR et les applique. Aussi déclenché en commentant `/app-improver` sur la PR. |
+| `app-improver init` | Sans IA : devine comment lancer l'appli (Next.js, Vite, Nuxt, SvelteKit, Astro, Angular, Flask, FastAPI, Django, site statique), la démarre, trouve ses pages et sa page de connexion, et écrit `.app-improver.toml` (aucun secret : le compte de test vient de l'environnement). |
 | `app-improver guard --pr 42` | Sans IA, donc gratuit : compare la branche à sa base (scores, LCP, TBT, CLS, poids du JS, SEO, réactivité des clics, interface et fonctions, parcours) et commente la PR. Tourne sur toutes les PR. |
 | `app-improver verify --pr 42` | Teste une PR, même écrite par un humain, comme un testeur : vérifie chaque promesse de sa description dans un vrai navigateur, essaie les cas limites et commente un verdict (vérifiée, en partie, bugs avec le parcours qui les reproduit). Ne modifie rien. Environ 0,10 $. |
 | `app-improver suivi` | Sans IA : vitesse chez les vrais visiteurs Chrome avant/après la dernière PR fusionnée (historique CrUX). |

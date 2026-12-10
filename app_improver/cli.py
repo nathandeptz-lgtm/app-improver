@@ -18,6 +18,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--quiet", action="store_true")
     sub = p.add_subparsers(dest="mode", required=True)
 
+    it = sub.add_parser("init", help="Écrit .app-improver.toml tout seul (lance l'appli, trouve les pages), sans IA")
+    it.add_argument("--port", type=int, help="Port de l'appli (défaut : celui du framework)")
+    it.add_argument("--force", action="store_true", help="Remplace un .app-improver.toml existant")
+    it.add_argument("--sans-lancer", action="store_true", help="Ne lance pas l'appli (détection seule)")
+
     a = sub.add_parser("audit", help="Audite sans rien modifier et écrit un rapport")
     a.add_argument("--focus", choices=["perf", "ui", "seo", "both"], default="both")
 
@@ -60,6 +65,9 @@ def main(argv: list[str] | None = None) -> int:
     sv.add_argument("--url", help="Page ou site public (défaut : production_url de la config)")
 
     args = p.parse_args(argv)
+    if args.mode == "init":
+        from .init import run_init
+        return run_init(args.repo, port=args.port, force=args.force, start=not args.sans_lancer)
     if args.mode == "suivi":
         return _suivi(args)
     if args.mode == "bench":
