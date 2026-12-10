@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 1.4.0 (10 déc. 2026), vérification de PR
+- Mode `verify` : teste une PR (même humaine) dans un vrai navigateur à partir de sa description et de son
+  diff, essaie les cas limites, et donne un verdict (vérifiée, en partie, bugs, impossible) avec, pour chaque
+  bug, le parcours qui le reproduit. Commente la PR. Les bugs déjà présents avant la PR sont signalés à part.
+- Tâches de banc `taches@verify` (bug caché) et `crm@verify` (PR correcte).
+
 ## 1.3.0 (10 déc. 2026), régression visuelle
 - Captures prises par le code avant et après (390 et 1280 px, animations coupées), deux captures de
   référence pour retirer le bruit (dates, carrousels), part de pixels changés et zones touchées.

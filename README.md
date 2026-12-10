@@ -19,7 +19,8 @@ Claude Sonnet 5.5, avec une passe de secours sur Claude Opus 5.5.
 | `app-improver improve --focus seo` | SEO technique (balises, structure, données structurées). |
 | `app-improver build "Une page Paramètres avec mode sombre"` | Écrit une spec, puis crée l'écran avec tes composants et ton style, ajoute les tests, le mesure, ouvre une PR. Options : `--image maquette.png`, `--issue 12`. |
 | `app-improver review --pr 42` | Lit les commentaires des relecteurs sur la PR et les applique. Aussi déclenché en commentant `/app-improver` sur la PR. |
-| `app-improver guard --pr 42` | Sans IA, donc gratuit : compare la branche à sa base (scores, LCP, TBT, CLS, poids du JS, SEO, réactivité des clics) et commente la PR. Tourne sur toutes les PR. |
+| `app-improver guard --pr 42` | Sans IA, donc gratuit : compare la branche à sa base (scores, LCP, TBT, CLS, poids du JS, SEO, réactivité des clics, interface et fonctions, parcours) et commente la PR. Tourne sur toutes les PR. |
+| `app-improver verify --pr 42` | Teste une PR, même écrite par un humain, comme un testeur : vérifie chaque promesse de sa description dans un vrai navigateur, essaie les cas limites et commente un verdict (vérifiée, en partie, bugs avec le parcours qui les reproduit). Ne modifie rien. Environ 0,10 $. |
 | `app-improver suivi` | Sans IA : vitesse chez les vrais visiteurs Chrome avant/après la dernière PR fusionnée (historique CrUX). |
 | `app-improver bench` | Banc d'essai sur les 13 applis de test intégrées (comparer des modèles, vérifier une version). |
 
@@ -160,6 +161,12 @@ examples/        configuration d'exemple
 Si un contrôle bloque, l'agent a **une passe de réparation** pour corriger la cause dans ses propres
 commits, puis tout est remesuré. Il écrit aussi `.app-improver/bilan.html`, un bilan avant/après en mots
 simples à montrer à un client ([exemple](docs/exemple-bilan.html)).
+
+## Résultats au banc d'essai (v1.4, vérification de PR)
+
+Deux PR de test, deux essais chacune (run 48590923351) : une PR qui annonce un tri « du plus proche au plus
+lointain » mais trie à l'envers est jugée **« bugs »** avec le parcours qui le prouve (2/2) ; une PR correcte
+est jugée **« vérifiée »** (2/2), les bugs déjà présents avant elle étant signalés à part. 0,10 $ par vérification.
 
 ## Résultats au banc d'essai (v1.3, régression visuelle)
 

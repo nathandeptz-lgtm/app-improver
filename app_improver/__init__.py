@@ -1,2 +1,2 @@
 """App Improver : un agent Claude qui améliore les performances et l'UI d'une appli web."""
-__version__ = "1.3.0"
+__version__ = "1.4.0"
