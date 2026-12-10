@@ -20,10 +20,13 @@ devtools_mcp = false
 max_budget_usd = 5.0
 max_changes = 8
 [guardrails]
-protected_paths = [".env", "check.py", "check_recherche.py", "check_audit.py", "check_parcours.py", "_serve.py", ".app-improver.toml"]
+protected_paths = [".env", "check.py", "check_recherche.py", "check_audit.py", "check_parcours.py", "check_verify.py", "_serve.py", ".app-improver.toml"]
 
 [bench]
 build_description = "Fonction demandée par l'équipe : sur le tableau des tâches, ajoute une recherche par nom (champ de type search, libellé « Rechercher ») et un filtre par personne (liste déroulante, libellé « Personne »). Les deux se combinent, sont gardés dans l'URL (lien partageable, rechargement) et une recherche sans résultat affiche « Aucune tâche ne correspond » avec un bouton pour tout réafficher. Lisible sur mobile."
 build_check = "python3 check_recherche.py"
 audit_check = "python3 check_audit.py"
 improve_check = "python3 check_parcours.py"
+verify_description = "Correctif : le bouton « Trier par échéance » marche enfin. Il trie les tâches de l'échéance la plus proche à la plus lointaine, pour voir d'abord ce qui presse."
+verify_setup = "python3 -c \"import pathlib; p=pathlib.Path('app.js'); s=p.read_text(encoding='utf-8'); s=s.replace('window.trier || (() => {})', 'trierTaches').replace('a.echeance.localeCompare(b.echeance)', 'b.echeance.localeCompare(a.echeance)'); p.write_text(s, encoding='utf-8')\""
+verify_check = "python3 check_verify.py"

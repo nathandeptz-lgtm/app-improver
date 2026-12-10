@@ -19,7 +19,10 @@ devtools_mcp = false
 max_budget_usd = 5.0
 max_changes = 8
 [guardrails]
-protected_paths = [".env", "check.py", "check_crm.py", "_serve.py", ".app-improver.toml"]
+protected_paths = [".env", "check.py", "check_crm.py", "check_verify.py", "_serve.py", ".app-improver.toml"]
 
 [bench]
 improve_check = "python3 check_crm.py"
+verify_description = "Correctif : le bouton « Actifs seulement » filtre enfin la liste (il ne restait que l'état du bouton qui changeait). Les contacts inactifs disparaissent et la pagination repart à la page 1."
+verify_setup = "python3 -c \"import pathlib; p=pathlib.Path('src/App.jsx'); s=p.read_text(encoding='utf-8'); s=s.replace('[contacts] // eslint-disable-line react-hooks/exhaustive-deps', '[contacts, actifsSeulement]'); p.write_text(s, encoding='utf-8')\""
+verify_check = "python3 check_verify.py"

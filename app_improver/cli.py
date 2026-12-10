@@ -39,6 +39,11 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--pr", type=int, required=True, help="Numéro de la PR")
     r.add_argument("--no-pr", action="store_true", help="Ne pousse pas les commits")
 
+    v = sub.add_parser("verify", help="Teste une PR (même humaine) comme un testeur : verdict et bugs reproduits")
+    v.add_argument("--pr", type=int, help="Numéro de la PR (commente le verdict dessus)")
+    v.add_argument("--description", default="", help="Ce que la PR est censée faire (défaut : texte de la PR)")
+    v.add_argument("--no-pr", action="store_true", help="Ne commente pas")
+
     g = sub.add_parser("guard", help="Compare une branche à sa base (perf, accessibilité, poids), sans IA")
     g.add_argument("--base", help="Référence de base (défaut : origin/<base_branch>)")
     g.add_argument("--pr", type=int, help="Commente le résultat sur cette PR")
@@ -96,6 +101,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {n}. [{f.get('severity')}] {f.get('problem')}")
         if rep.get("findings"):
             print("Pour appliquer certains points : app-improver improve --only 1,3")
+    if args.mode == "verify":
+        print(f"Verdict : {rep.get('verdict', '?')}")
+        for f in rep.get("findings", []):
+            print(f"  - [{f.get('severity')}] {f.get('problem')}")
     for x in result.regressions:
         print(f"⚠️  {x}")
     print(f"Rapport complet : {args.repo / '.app-improver' / f'report-{args.mode}.md'}")

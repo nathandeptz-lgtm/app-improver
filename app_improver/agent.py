@@ -102,6 +102,19 @@ class RunResult:
     visual_diff: dict | None = None
 
 
+def _pr_claim_and_diff(repo: Path, cfg, pr_number: int | None, description: str) -> tuple[str, str]:
+    """Texte de la PR (ou description fournie) et diff de la branche courante par rapport à sa base."""
+    claim = description
+    if pr_number and not claim:
+        pr = github.gh_api(repo, f"repos/{{owner}}/{{repo}}/pulls/{pr_number}") or {}
+        claim = f"{pr.get('title', '')}\n\n{pr.get('body') or ''}" if isinstance(pr, dict) else ""
+    base = f"origin/{cfg.base_branch}"
+    diff = git(repo, "diff", f"{base}...HEAD", check=False) if pr_number else ""
+    if not diff:
+        diff = git(repo, "diff", "HEAD~1", "HEAD", check=False)
+    return claim or "(pas de description)", diff[:12000]
+
+
 def git(repo: Path, *args: str, check: bool = True) -> str:
     out = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
     if check and out.returncode != 0:
@@ -396,7 +409,7 @@ async def run_agent(
     cfg = AppConfig.load(repo)
     for k, v in (overrides or {}).items():
         setattr(cfg, k, v)
-    read_only = mode == "audit"
+    read_only = mode in ("audit", "verify")
     goal = parse_target(target) if target else []
     out_dir = repo / ".app-improver"
     out_dir.mkdir(exist_ok=True)
@@ -471,7 +484,7 @@ async def run_agent(
         jr_before = await _journeys(repo, cfg, runner)
         jr_after = None
         vis_dir = out_dir / "visuel"
-        do_visual = cfg.visual and mode not in ("audit", "review") and runner.is_up() and bool(cfg.pages)
+        do_visual = cfg.visual and mode not in ("audit", "review", "verify") and runner.is_up() and bool(cfg.pages)
         if do_visual:
             try:
                 await visual_capture(cfg.url, cfg.pages, vis_dir, "before")
@@ -506,7 +519,7 @@ async def run_agent(
             "measure_interactions." if inp_before else "",
             "Contrôle SEO technique au départ (outil seo_check) :\n" + seo_summary(seo_before, 25) if seo_before else "",
             security_describe(sec_before),
-            ux_describe(ux_before, fix=mode not in ("audit", "review")),
+            ux_describe(ux_before, fix=mode not in ("audit", "review", "verify")),
             journeys_describe(jr_before) if mode != "review" else "",
             (f"Téléphone d'entrée de gamme en 3G lente ({slow_before['page']}) : premier affichage {slow_before['FCP_s']} s, "
              f"plus gros élément {slow_before['LCP_s']} s. Le poids des pages et le nombre d'allers-retours réseau "
@@ -521,6 +534,7 @@ async def run_agent(
             "build": lambda: prompts.build_prompt(cfg, description, extra,
                                                   [str(Path(i).resolve()) for i in images or []]),
             "review": lambda: prompts.review_prompt(cfg, pr_number or 0, feedback, extra),
+            "verify": lambda: prompts.verify_prompt(cfg, pr_number or 0, *_pr_claim_and_diff(repo, cfg, pr_number, description), extra),
         }[mode]()
 
         mcp_servers: dict = {"improver": build_tools(repo, cfg, runner, state)}
@@ -705,6 +719,13 @@ async def run_agent(
         (out_dir / "bilan.html").write_text(render_client(result, repo.resolve().name, mode), encoding="utf-8")
     (out_dir / f"report-{mode}.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    if mode == "verify":
+        icon = {"verifiee": "✅ Vérifiée", "partielle": "🟡 Vérifiée en partie", "bugs": "❌ Bugs trouvés",
+                "impossible": "⚪ Impossible à vérifier"}.get(report.get("verdict", ""), "⚪ Sans verdict")
+        body_file.write_text(f"## App Improver · vérification de la PR : {icon}\n\n" + body_file.read_text(encoding="utf-8"),
+                             encoding="utf-8")
+        if pr_number and open_pr:
+            github.comment_pr(repo, pr_number, body_file)
     if read_only:
         return result
     if not changed:

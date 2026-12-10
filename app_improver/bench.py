@@ -103,7 +103,7 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
                 try:
                     name, task = bench_task(app)
                     repo = prepare_copy(APPS_DIR / name, tmp / name)
-                    if task["mode"] == "review" and task.get("setup"):
+                    if task["mode"] in ("review", "verify") and task.get("setup"):
                         # Prépare la « PR » à relire : un commit existant sur lequel portent les commentaires.
                         run(task["setup"], repo)
                         _git(repo, "-c", "user.name=bench", "-c", "user.email=bench@example.com", "add", "-A")
