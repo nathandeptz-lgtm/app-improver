@@ -26,8 +26,25 @@ from . import auth
 UI_JS = r"""
 ([mobile, W]) => {
   const out = {};
-  const vis = el => { const s = getComputedStyle(el); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return false;
-                      const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  // Visible pour de vrai : checkVisibility() voit aussi le contenu des <details> fermés et content-visibility
+  // (cas réel : MargeClair), que getBoundingClientRect seul prend pour visible.
+  const cv = el => el.checkVisibility ? el.checkVisibility({contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true})
+                                      : (() => { const s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden' && +s.opacity !== 0; })();
+  // Masqué à l'écran mais lu par les lecteurs d'écran (sr-only) : rien à juger visuellement.
+  const srOnly = el => { for (let e = el; e && e !== document.body; e = e.parentElement) {
+      const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+      if ((r.width <= 1 || r.height <= 1) && /hidden|clip/.test(s.overflow + s.overflowX)) return true;
+      if (/rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)/.test(s.clip) || /inset\(50%\)/.test(s.clipPath)) return true; } return false; };
+  // Rectangle réellement visible : découpé par les ancêtres qui défilent ou coupent (overflow ≠ visible).
+  const clipRect = (el, r) => { let [l, t, rt, b] = [r.left, r.top, r.right, r.bottom];
+    for (let e = el.parentElement; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+      const s = getComputedStyle(e);
+      if (s.overflowX !== 'visible' || s.overflowY !== 'visible') { const q = e.getBoundingClientRect();
+        if (s.overflowX !== 'visible') { l = Math.max(l, q.left); rt = Math.min(rt, q.right); }
+        if (s.overflowY !== 'visible') { t = Math.max(t, q.top); b = Math.min(b, q.bottom); } } }
+    return {left: l, top: t, right: rt, bottom: b, width: Math.max(0, rt - l), height: Math.max(0, b - t)}; };
+  const vis = el => { if (!cv(el)) return false; const r = el.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false;
+                      return !el.closest('select, option, datalist, template, noscript') && !srOnly(el); };
   const name = el => (el.tagName.toLowerCase() + (el.id ? '#' + el.id : (el.classList[0] ? '.' + el.classList[0] : ''))
                       + ' « ' + (el.innerText || el.getAttribute('aria-label') || el.alt || '').trim().replace(/\s+/g, ' ').slice(0, 30) + ' »');
   const all = [...document.querySelectorAll('body *')].filter(vis);
@@ -48,16 +65,20 @@ UI_JS = r"""
              !s.webkitLineClamp?.match(/^\d/) && (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 4); })
     .slice(0, 5).map(name);
 
-  // Textes qui se chevauchent (deux feuilles distinctes, recouvrement > 30 % de la plus petite)
-  const rects = leaves.map(el => [el, el.getBoundingClientRect()]).filter(([, r]) => r.top < 4000);
+  // Textes qui se chevauchent : on compare ligne par ligne (getClientRects, pour les liens sur plusieurs
+  // lignes), chaque rectangle découpé par ses ancêtres qui défilent ; recouvrement > 30 % de la plus petite.
+  const boxesOf = el => [...el.getClientRects()].map(r => clipRect(el, r)).filter(r => r.width > 1 && r.height > 1 && r.top < 4000);
+  const rects = leaves.map(el => [el, boxesOf(el)]).filter(([, bs]) => bs.length);
   const overlaps = [];
   for (let i = 0; i < rects.length && overlaps.length < 5; i++) for (let j = i + 1; j < rects.length && overlaps.length < 5; j++) {
-    const [a, ra] = rects[i], [b, rb] = rects[j];
+    const [a, ba] = rects[i], [b, bb] = rects[j];
     if (a.contains(b) || b.contains(a)) continue;
     const pa = getComputedStyle(a).position, pb = getComputedStyle(b).position;
     if (/fixed|sticky/.test(pa + pb)) continue;  // un bandeau collant recouvre par conception pendant le défilement
-    const x = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), y = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
-    if (x > 2 && y > 2 && x * y > 0.3 * Math.min(ra.width * ra.height, rb.width * rb.height)) overlaps.push(name(a) + ' ↔ ' + name(b));
+    const hit = ba.some(ra => bb.some(rb => { const x = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left),
+      y = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+      return x > 2 && y > 2 && x * y > 0.3 * Math.min(ra.width * ra.height, rb.width * rb.height); }));
+    if (hit) overlaps.push(name(a) + ' ↔ ' + name(b));
   }
   out.overlapping_text = overlaps;
 
@@ -111,6 +132,7 @@ RISKY = re.compile(r"supprim|effac|delete|remove|retir|déconn|deconn|logout|log
 FUNC_JS = r"""
 () => {
   const vis = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
+                      if (el.checkVisibility && !el.checkVisibility({contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true})) return false;
                       return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
   const label = el => (el.innerText || el.getAttribute('aria-label') || el.title || el.value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
   const buttons = [...document.querySelectorAll('button, [role=button], a[href="#"], a[href^="javascript"]')]
@@ -119,8 +141,12 @@ FUNC_JS = r"""
   const links = [...new Set([...document.querySelectorAll('a[href]')].map(a => a.href))];
   const forms = [...document.querySelectorAll('form')].filter(vis).map(f => ({
     name: f.getAttribute('aria-label') || f.id || f.getAttribute('action') || 'formulaire',
-    has_submit: !!f.querySelector('button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]') }));
-  const busy = [...document.querySelectorAll('[aria-busy=true], .spinner, .loading, .loader, [class*="skeleton"], [role=progressbar]')].filter(vis).length
+    // Un seul champ texte : Entrée envoie le formulaire (soumission implicite HTML), c'est un usage normal (recherche).
+    has_submit: !!f.querySelector('button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]') ||
+                f.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]), select, textarea').length === 1 }));
+  // Chargements visibles à l'écran seulement : un squelette plus bas peut attendre qu'on défile (chargement paresseux).
+  const onScreen = el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+  const busy = [...document.querySelectorAll('[aria-busy=true], .spinner, .loading, .loader, [class*="skeleton"], [role=progressbar]')].filter(el => vis(el) && onScreen(el)).length
              + ([...document.querySelectorAll('body *')].some(el => vis(el) && el.children.length === 0 && /^(chargement|loading)\b/i.test((el.innerText || '').trim())) ? 1 : 0);
   return {buttons, links, forms, busy};
 }

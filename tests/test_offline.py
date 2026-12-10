@@ -467,3 +467,42 @@ def test_init_detects_stacks(tmp_path):
     (tmp_path / "package.json").unlink()
     (tmp_path / "requirements.txt").write_text("Flask==3.1\n"); (tmp_path / "app.py").write_text("")
     assert init.detect(tmp_path)["config"]["start_cmd"] == "flask --app app run -p 5000"
+
+
+def test_ux_no_false_positives_on_real_app_patterns(tmp_path):
+    """Faux positifs relevés sur une vraie appli (MargeClair, déc. 2026) : details fermés, sr-only, options de
+    select, tableau qui défile au-dessus d'une pagination, lien sur plusieurs lignes, recherche à un champ,
+    squelette paresseux sous la ligne de flottaison."""
+    import asyncio
+    import socket
+    import subprocess
+    import sys
+    import time
+    from app_improver import ux
+    sr = "position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap"
+    (tmp_path / "index.html").write_text(f'''<!doctype html><html lang=fr><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width"><title>t</title></head><body style="margin:0;font:16px sans-serif">
+<a href="#main" style="{sr}">Aller au contenu</a>
+<form role="search" action="/" method="get"><label style="{sr}" for="q">Rechercher dans les dossiers</label><input id="q" name="q"></form>
+<details><summary>Plus de filtres</summary><span>Responsable</span><a href="/">Exporter CSV</a></details>
+<div style="position:relative"><p style="margin:0">Filtres avancés</p><span style="position:absolute;left:0;top:0">Tri</span></div>
+<select aria-label="client"><option>Emballages Démo Ouest</option><option>Autre</option></select><span>Page 1 sur 5</span>
+<div style="height:120px;overflow:auto"><table>{"".join(f"<tr><td>ligne {i} avec du texte</td></tr>" for i in range(30))}</table></div>
+<div><span>Précédent</span> <span>Suivant</span></div>
+<p style="width:220px">Voir la <a href="/">Facture FA-1005 du fournisseur principal</a> <span>du 12/05/2026 · payée</span></p>
+<div style="height:2000px"></div><div class="skeleton" style="height:200px;background:#eee"></div>
+</body></html>''', encoding="utf-8")
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+    srv = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "-d", str(tmp_path), "-b", "127.0.0.1"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(1)
+        a = asyncio.run(ux.ux_audit(f"http://127.0.0.1:{port}", ["/"]))
+    finally:
+        srv.terminate()
+    c = ux.counts(a)
+    # Le seul vrai chevauchement de la page (« Filtres » / « Tri ») doit rester détecté, et rien d'autre.
+    assert c.get("ui_overlap") == 2, ux.summary(a)
+    assert "Tri" in ux.summary(a) and "Responsable" not in ux.summary(a) and "ligne" not in ux.summary(a)
+    for code in ("ui_clipped", "fn_form_no_submit", "fn_stuck_loading", "ui_small_target"):
+        assert code not in c, (code, ux.summary(a))
