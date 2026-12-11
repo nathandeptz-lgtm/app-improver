@@ -27,7 +27,7 @@ from claude_agent_sdk import (
 from . import auth, github, prompts
 from .interactions import describe as inp_describe, interactions_gate, measure_interactions, render_table as inp_table
 from .security import describe as security_describe, render_table as security_table, security_audit, security_gate
-from .ux import describe as ux_describe, ux_audit, ux_gate, render_table as ux_table
+from .ux import describe as ux_describe, still_high, ux_audit, ux_gate, render_table as ux_table
 from .journeys import describe as journeys_describe, gate as journeys_gate, load as load_journeys, render_table as journeys_table, run_journeys
 from .visual import capture as visual_capture, compare as visual_compare, render_table as visual_table
 from .seo import render_table as seo_table, seo_audit, seo_gate, summary_for_agent as seo_summary
@@ -663,11 +663,12 @@ async def run_agent(
             # 3 bis. Passe de réparation : les garde-fous ont trouvé une régression confirmée ou un test
             # cassé. Plutôt que d'ouvrir une PR bloquée, l'agent a une chance de la corriger lui-même
             # (sans annuler ce qui lui était demandé), puis tout est remesuré.
-            if (regressions or not all(checks.values())) and cfg.repair_round:
+            unfixed = still_high(ux_before, ux_after) if mode == "improve" else []
+            if (regressions or not all(checks.values()) or unfixed) and cfg.repair_round:
                 rounds += 1
                 print(f"[app-improver] {len(regressions)} régression(s) détectée(s) : passe de réparation.")
                 failing = [k for k, ok in checks.items() if not ok]
-                repair = prompts.repair_prompt(mode, regressions, failing, description if mode == "build" else "")
+                repair = prompts.repair_prompt(mode, regressions, failing, description if mode == "build" else "", unfixed)
                 head_before_repair = git(repo, "rev-parse", "HEAD")
                 round_report, round_cost, _ = await _agent_round(repair, options, verbose, cfg.max_minutes)
                 cost += round_cost or 0.0

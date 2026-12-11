@@ -381,6 +381,15 @@ def counts(a: dict | None) -> dict:
     return c
 
 
+def still_high(before: dict | None, after: dict | None) -> list[str]:
+    """Défauts hauts présents au départ et encore là à la fin (non corrigés, ou recassés par un commit suivant)."""
+    if not before or not after:
+        return []
+    b = {(i["code"], i["page"]) for i in issues(before) if i["severity"] == "haute"}
+    return [f"{i['code']} sur {i['page']} : {i['detail']}" for i in issues(after)
+            if i["severity"] == "haute" and (i["code"], i["page"]) in b][:6]
+
+
 def ux_gate(before: dict | None, after: dict | None) -> list[str]:
     """Bloque une PR qui ajoute un défaut d'interface ou casse une fonction qui marchait."""
     if not before or not after:

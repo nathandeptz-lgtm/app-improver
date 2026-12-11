@@ -196,15 +196,20 @@ def improve_prompt(cfg: AppConfig, focus: str, extra: str = "", selected: list[d
     )
 
 
-def repair_prompt(mode: str, regressions: list[str], failing_checks: list[str], description: str = "") -> str:
+def repair_prompt(mode: str, regressions: list[str], failing_checks: list[str], description: str = "",
+                  unfixed: list[str] | None = None) -> str:
     """Passe de réparation après les garde-fous (mesures indépendantes, confirmées sur plusieurs passes)."""
     asked = f"\nCe qui était demandé (à garder) : {description}\n" if description else ""
     return (
-        "Les garde-fous indépendants viennent de remesurer l'appli après tes commits. Résultat : la PR serait "
-        "bloquée.\n" + asked
+        "Les garde-fous indépendants viennent de remesurer l'appli après tes commits. Résultat : "
+        + ("la PR serait bloquée.\n" if regressions or failing_checks else "il reste des défauts graves.\n") + asked
         + ("Régressions confirmées par rapport au départ :\n" + "\n".join(f"- {r}" for r in regressions) + "\n"
            if regressions else "")
         + ("Vérifications en échec : " + ", ".join(failing_checks) + "\n" if failing_checks else "")
+        + ("Défauts graves de l'interface encore présents à la fin (déjà là au départ ; si tu les avais "
+           "corrigés, un commit suivant les a recassés : cherche lequel avec ux_check) :\n"
+           + "\n".join(f"- {u}" for u in unfixed) + "\nCorrige-les ; si c'est impossible sans changer le produit, "
+           "explique pourquoi dans follow_ups.\n" if unfixed else "")
         + "\nTrouve la cause dans tes propres changements (git diff depuis le début de la passe) et corrige-la "
         "par un nouveau commit, sans annuler ce qui était demandé ni retirer de contenu. Pistes fréquentes : "
         "une nouvelle police, graisse ou style déclenché par un élément ajouté (en font-display: block, il "
