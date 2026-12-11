@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 2.3.0 (11 déc. 2026), formulaires
+- Champs au mauvais type (e-mail ou téléphone en `text` : mauvais clavier sur mobile, pas de vérification)
+  et saisie automatique absente (`autocomplete`, WCAG 1.3.5) repérés sans IA ; guide « Formulaires ».
+- Banc Sonnet : notes (5 critères dont le formulaire), taches 32 → 0, crm 9/9 ; 0 régression, 0,97 $.
+
 ## 2.2.0 (11 déc. 2026), tablette et thème sombre
 - Contrôle de l'interface aussi en **tablette** (768 px), où les menus à moitié repliés débordent souvent.
 - **Thème sombre** : si le site en propose un, les textes devenus illisibles dans ce thème (contraste
