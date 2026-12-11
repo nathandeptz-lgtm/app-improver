@@ -206,7 +206,7 @@ def history_secrets(repo: Path, max_commits: int = 1000) -> list[dict] | None:
         return None
     if shutil.which("gitleaks"):
         try:
-            p = subprocess.run(["gitleaks", "git", "--no-banner", "--redact", "--report-format", "json",
+            p = subprocess.run(["gitleaks", "git", "--no-banner", "--report-format", "json",
                                 "--report-path", "-", "--log-opts", f"-n {max_commits}", "."],
                                cwd=repo, capture_output=True, text=True, timeout=300)
             data = json.loads(p.stdout or "[]")

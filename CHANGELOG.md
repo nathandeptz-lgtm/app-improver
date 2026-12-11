@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 2.1.0 (11 déc. 2026), secrets dans l'historique git
+- Un secret retiré du code reste lisible dans l'historique git : l'agent le cherche dans tous les commits
+  (Gitleaks s'il est installé, ajouté au workflow ; sinon recherche intégrée, sans outil à installer, qui
+  ignore les exemples et les variables d'environnement) et met sa révocation en tête des suites à donner.
+- Tâche de banc `notes@audit` : une clé de paiement ajoutée puis supprimée deux commits plus tôt. Banc
+  Sonnet : notes@audit, notes et taches@verify OK, 0 régression, 0,48 $.
+
 ## 2.0.0 (11 déc. 2026)
 Regroupe les versions 1.1 à 1.6 : interface et fonctions, parcours utilisateur, régression visuelle,
 vérification de PR, `init`, sécurité du code (Semgrep, Knip) et exposition, relecture des PR. Le contrôle
