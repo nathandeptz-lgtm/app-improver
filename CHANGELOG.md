@@ -11,6 +11,10 @@
   erreur (.env, .git, .npmrc, sauvegardes ; vérifiés par leur contenu, pas de fausse alerte sur une appli
   monopage), cookies de session sans HttpOnly/Secure/SameSite, version du serveur annoncée ; dans le build,
   source maps livrées et secrets intégrés au JavaScript (bloque la PR s'il en apparaît un).
+- **Relecture des PR** (idée reprise de PR-Agent) : `verify` liste les alertes Semgrep que la PR ajoute
+  (base contre branche) et l'agent juge chacune (vraie faille ou faux positif) ; `guard`, gratuit et lancé
+  sur toutes les PR, compare aussi Semgrep, Knip, dépendances et build, et signale une faille ajoutée.
+  Tâche de banc `notes@verify` : une recherche qui marche mais réinjecte la saisie en HTML (XSS).
 - Passe de réparation aussi quand un défaut grave de l'interface présent au départ l'est encore à la fin
   (vu au banc : défilement horizontal corrigé puis recassé par un commit suivant).
 - Appli de test « notes » : trois failles cachées (XSS stockée, eval, clé d'API en dur) et critères qui

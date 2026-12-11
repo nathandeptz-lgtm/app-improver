@@ -171,7 +171,7 @@ simples à montrer à un client ([exemple](docs/exemple-bilan.html)).
 Sonnet, 3 applis, 0,96 $ : **notes, 3 failles sur 3 corrigées** (XSS → textContent, eval → petit analyseur
 arithmétique qui donne les mêmes résultats, clé retirée avec rappel de la révoquer), les 2 fonctions toujours
 justes ; taches 25 → 0 défauts d'interface et sa faille innerHTML retirée ; crm 9/9 critères cachés ;
-0 régression. Second banc après l'ajout des contrôles d'exposition : crm 9/9, taches 25 → 0, notes 3/3, 0 régression.
+0 régression. Second banc après l'ajout des contrôles d'exposition : crm 9/9, taches 25 → 0, notes 3/3, 0 régression. Vérification de PR : 3/3 (dont une PR qui marche mais ajoute une faille XSS, repérée), 0,10 $ par PR.
 
 ## Sur une vraie appli (v1.5)
 
