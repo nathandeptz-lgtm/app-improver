@@ -251,8 +251,10 @@ async def measure_pages(cfg: AppConfig, runner: AppRunner, out_dir: Path) -> dic
     """Mesure indépendante de l'agent, page par page, en mobile, avec un relevé du contenu visible."""
     if not runner.is_up():
         return {}
-    if cfg.login:
-        await auth.login(cfg)  # après chaque redémarrage, la session peut avoir expiré
+    if cfg.login and not await auth.login(cfg):  # après chaque redémarrage, la session peut avoir expiré
+        # Mesurer quand même reviendrait à mesurer la page de connexion à la place de chaque écran, en
+        # silence (vu sur une vraie appli) : on s'arrête avec la raison.
+        raise RuntimeError(f"Connexion impossible, mesures annulées : {auth.STATE['error']}")
     res = {}
     for page in cfg.pages:
         url = cfg.url.rstrip("/") + "/" + page.lstrip("/")

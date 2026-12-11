@@ -536,3 +536,96 @@ def test_button_probe_never_writes(tmp_path):
     finally:
         srv.shutdown()
     assert hits == [] and a["pages"]["/"]["dead_buttons"] == [] and a["pages"]["/"]["buttons_tested"] == 1
+
+
+def test_login_waits_for_proof_and_fails_loudly(tmp_path):
+    """Connexion par fetch qui pose le cookie puis redirige tard (comme une action serveur), et échec réel."""
+    import asyncio
+    import http.server
+    import threading
+    import time
+    from types import SimpleNamespace
+    from app_improver import auth
+    page = ('<!doctype html><html lang=fr><head><meta charset=utf-8><title>c</title></head><body>'
+            '<input id=e aria-label=e><input id=p type=password aria-label=p><button id=go>Se connecter</button>'
+            '<p role=alert id=m></p><script>go.onclick=()=>{fetch("/api/login",{method:"POST",body:p.value})'
+            '.then(r=>r.ok?setTimeout(()=>location.href="/compte",1200):(m.textContent="Mot de passe incorrect"))}</script></body></html>')
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def _send(self, code, body="", headers=()):
+            self.send_response(code)
+            for k, v in headers:
+                self.send_header(k, v)
+            self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers()
+            self.wfile.write(body.encode())
+
+        def do_GET(self):  # noqa: N802
+            if self.path.startswith("/compte"):
+                ok = "session=ok" in (self.headers.get("Cookie") or "")
+                return self._send(200, "<p>Se déconnecter</p>") if ok else self._send(302, "", [("Location", "/connexion")])
+            self._send(200, page)
+
+        def do_POST(self):  # noqa: N802
+            pw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+            time.sleep(0.5)
+            if pw == "bon":
+                self._send(200, "{}", [("Set-Cookie", "session=ok; Path=/")])
+            else:
+                self._send(401, "{}")
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    steps = lambda pw: [{"fill": "#e", "text": "t@exemple.fr"}, {"fill": "#p", "text": pw}, {"click": "#go"}]  # noqa: E731
+    try:
+        ok = asyncio.run(auth.login(SimpleNamespace(url=base, login={"page": "/connexion", "steps": steps("bon")})))
+        assert ok and "session=ok" in auth.STATE["cookie"]
+        bad = asyncio.run(auth.login(SimpleNamespace(url=base, login={"page": "/connexion", "steps": steps("faux")})))
+        assert not bad and "Mot de passe incorrect" in auth.STATE["error"]
+    finally:
+        srv.shutdown()
+
+
+def test_dossierpret_false_positives(tmp_path):
+    """Faux positifs vus sur DossierPrêt : barre du bas fixe, bouton Imprimer (window.print), label de dépôt."""
+    import asyncio
+    import socket
+    import subprocess
+    import sys
+    import time
+    from playwright.async_api import async_playwright
+    from app_improver import ux
+    from app_improver.keyboard import keyboard_audit
+    from app_improver.tools import _launch
+    (tmp_path / "index.html").write_text(
+        '<!doctype html><html lang=fr><head><meta charset=utf-8><meta name=viewport content="width=device-width"><title>t</title></head>'
+        '<body style="margin:0">' + "".join(f"<p>Paragraphe {i} du dossier</p>" for i in range(40)) +
+        '<nav style="position:fixed;bottom:0;left:0;right:0;background:#fff"><a href="/">Accueil</a> <a href="/">Mes dossiers</a></nav>'
+        '<button onclick="window.print()">Imprimer la checklist</button>'
+        '<label for="f" style="display:block;padding:20px;cursor:pointer;border:1px dashed">Déposer un fichier</label>'
+        '<input id="f" type="file" style="position:absolute;width:1px;height:1px;opacity:0">'
+        '<label for="g" style="cursor:pointer">Zone cassée</label><input id="g" type="file" style="display:none">'
+        '</body></html>', encoding="utf-8")
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+    srv = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "-d", str(tmp_path), "-b", "127.0.0.1"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    async def kb():
+        async with async_playwright() as p:
+            b = await _launch(p)
+            pg = await b.new_page()
+            await pg.goto(f"http://127.0.0.1:{port}/")
+            k = await keyboard_audit(pg)
+            await b.close()
+            return k
+    try:
+        time.sleep(1)
+        a = asyncio.run(ux.ux_audit(f"http://127.0.0.1:{port}", ["/"]))
+        k = asyncio.run(kb())
+    finally:
+        srv.terminate()
+    c = ux.counts(a)
+    assert "ui_overlap" not in c and "fn_dead_button" not in c, ux.summary(a)
+    assert k["unreachable_clickables"]["count"] == 1 and "Zone cassée" in k["unreachable_clickables"]["examples"][0]

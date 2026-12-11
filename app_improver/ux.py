@@ -67,14 +67,15 @@ UI_JS = r"""
 
   // Textes qui se chevauchent : on compare ligne par ligne (getClientRects, pour les liens sur plusieurs
   // lignes), chaque rectangle découpé par ses ancêtres qui défilent ; recouvrement > 30 % de la plus petite.
+  const pinned = el => { for (let e = el; e && e !== document.body; e = e.parentElement)
+      if (/fixed|sticky/.test(getComputedStyle(e).position)) return true; return false; };
   const boxesOf = el => [...el.getClientRects()].map(r => clipRect(el, r)).filter(r => r.width > 1 && r.height > 1 && r.top < 4000);
   const rects = leaves.map(el => [el, boxesOf(el)]).filter(([, bs]) => bs.length);
   const overlaps = [];
   for (let i = 0; i < rects.length && overlaps.length < 5; i++) for (let j = i + 1; j < rects.length && overlaps.length < 5; j++) {
     const [a, ba] = rects[i], [b, bb] = rects[j];
     if (a.contains(b) || b.contains(a)) continue;
-    const pa = getComputedStyle(a).position, pb = getComputedStyle(b).position;
-    if (/fixed|sticky/.test(pa + pb)) continue;  // un bandeau collant recouvre par conception pendant le défilement
+    if (pinned(a) || pinned(b)) continue;  // barre fixe ou collante (ou son contenu) : recouvre par conception
     const hit = ba.some(ra => bb.some(rb => { const x = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left),
       y = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
       return x > 2 && y > 2 && x * y > 0.3 * Math.min(ra.width * ra.height, rb.width * rb.height); }));
@@ -156,6 +157,8 @@ FUNC_JS = r"""
 
 OBSERVE_JS = """
 () => { window.__aiu = {mut: 0, t0: location.href};
+  // Actions sans effet visible dans un navigateur sans écran : on les intercepte pour les compter.
+  window.print = () => { window.__aiu.mut += 1; };
   new MutationObserver(l => { window.__aiu.mut += l.length; }).observe(document.documentElement,
     {subtree: true, childList: true, attributes: true, characterData: true}); }
 """
@@ -218,6 +221,7 @@ async def _probe_button(ctx, url: str, bid: int, label: str) -> str | None:
                 await route.abort()
         await pg.route("**/*", guard)
         popups: list = []
+        pg.on("download", lambda d: popups.append(d))  # un export qui télécharge un fichier agit
         on_popup = lambda pop: popups.append(pop)  # noqa: E731
         ctx.on("page", on_popup)
         errors.clear()  # seules comptent les erreurs déclenchées par le clic

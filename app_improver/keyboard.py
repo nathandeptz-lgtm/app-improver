@@ -17,6 +17,11 @@ UNREACHABLE_JS = """
     // Désactivé (bouton « Précédent » grisé, lien aria-disabled) ou inerte : personne ne doit pouvoir
     // l'activer, souris comprise. Ce n'est pas un défaut clavier.
     if (el.closest('[disabled],[aria-disabled="true"],[inert]') || st.pointerEvents === 'none') continue;
+    // <label for> ou label qui entoure un champ : le clavier atteint le champ, c'est le bon comportement
+    // (zone de dépôt de fichier, case à cocher stylée).
+    // Le champ doit rester atteignable : un input display:none ne l'est pas (vrai défaut), un sr-only l'est.
+    const lab = el.closest('label'), ctl = lab && (lab.control || lab.querySelector('input,select,textarea'));
+    if (ctl && !ctl.disabled && (!ctl.checkVisibility || ctl.checkVisibility())) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4 || st.visibility === 'hidden') continue;
     if (el.parentElement && out.some(o => o.el.contains(el))) continue;

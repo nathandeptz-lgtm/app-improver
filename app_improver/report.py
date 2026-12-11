@@ -99,6 +99,30 @@ def render(r, app_name: str, mode: str) -> str:
                     f"<td>{_sec(nb.get('LCP'))} → {_sec(na.get('LCP'))} {_delta(nb.get('LCP'), na.get('LCP'), False)}</td>"
                     f"<td>{sb.get('accessibility', '–')} → {sa.get('accessibility', '–')} {_delta(sb.get('accessibility'), sa.get('accessibility'))}</td>"
                     f"<td>{sb.get('seo', '–')} → {sa.get('seo', '–')} {_delta(sb.get('seo'), sa.get('seo'))}</td></tr>")
+    if mode in ("audit", "verify"):
+        # Un audit ne change rien : on montre l'état actuel, pas un « avant → après » identique (89 → 89).
+        bullets, rows = [], []
+        fs = r.report.get("findings") or []
+        n = {k: sum(f.get("severity") == k for f in fs) for k in ("haute", "moyenne", "basse")}
+        bullets.append(f"<b>{len(fs)} point(s) relevé(s)</b> : {n['haute']} à traiter en premier, {n['moyenne']} ensuite, "
+                       f"{n['basse']} mineur(s). Le plan est plus bas.")
+        if pb is not None:
+            bullets.append(f"<b>Vitesse</b> : note moyenne {pb}/100 sur mobile.")
+        if ab is not None:
+            bullets.append(f"<b>Accessibilité</b> (personnes handicapées, clavier, contrastes) : {ab}/100.")
+        if r.seo_before:
+            c = r.seo_before["counts"]
+            bullets.append(f"<b>Référencement Google</b> : {c.get('haute', 0) + c.get('moyenne', 0)} problème(s) important(s) ou moyen(s).")
+        if ub:
+            from .ux import issues
+            hb = [i for i in issues(ub) if i["severity"] != "basse"]
+            bullets.append(f"<b>Interface et fonctions</b> : {len(hb)} défaut(s) visibles ou fonctions cassées.")
+        if r.slow_before:
+            bullets.append(f"<b>Sur un téléphone lent en 3G</b> : la page principale s'affiche en {r.slow_before['LCP_s']} s.")
+        for page, b in r.baseline.items():
+            sb, nb = b.get("scores", {}), b.get("numeric", {})
+            rows.append(f"<tr><td><code>{e(page)}</code></td><td>{sb.get('performance', '–')}</td><td>{_sec(nb.get('LCP'))}</td>"
+                        f"<td>{sb.get('accessibility', '–')}</td><td>{sb.get('seo', '–')}</td></tr>")
     clicks = ""
     if r.inp_before:
         after = {s["step"]: s for s in (r.inp_after or {}).get("steps", [])}
@@ -125,8 +149,8 @@ table{{border-collapse:collapse;width:100%;font-size:.95rem}} th,td{{text-align:
 .up{{color:#137333}} .down{{color:#b3261e}} .eq{{color:#5b6475}} code{{font-size:.9em}}
 .note{{font-size:.85rem;color:#5b6475;margin-top:2rem}} @media print{{body{{margin:0}}}}
 </style></head><body>
-<h1>Bilan d'amélioration : {e(app_name)}</h1>
-<p class="sub">{dt.date.today().strftime('%d/%m/%Y')} · mesures indépendantes avant et après les changements, sur mobile</p>
+<h1>{'Audit' if mode in ('audit', 'verify') else "Bilan d'amélioration"} : {e(app_name)}</h1>
+<p class="sub">{dt.date.today().strftime('%d/%m/%Y')} · {'état actuel, mesures indépendantes sur mobile' if mode in ('audit', 'verify') else 'mesures indépendantes avant et après les changements, sur mobile'}</p>
 <div class="box"><b>En bref</b><ul>{''.join(f'<li>{b}</li>' for b in bullets) or '<li>Pas de mesure comparable.</li>'}</ul>
 <p>{'✅ Toutes les vérifications automatiques passent.' if ok and not r.regressions else '⚠️ Certaines vérifications demandent une relecture (voir plus bas).'}</p></div>
 <h2>Page par page</h2>

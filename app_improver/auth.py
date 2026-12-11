@@ -19,6 +19,7 @@ par Playwright mais pas par Lighthouse.
 from __future__ import annotations
 
 import os
+from urllib.parse import urlparse
 
 STATE: dict = {"storage": None, "cookie": "", "error": ""}
 
@@ -42,16 +43,41 @@ async def login(cfg) -> bool:
         try:
             ctx = await browser.new_context()
             page = await ctx.new_page()
-            await page.goto(cfg.url.rstrip("/") + "/" + spec.get("page", "/").lstrip("/"),
-                            wait_until="networkidle", timeout=60_000)
+            login_url = cfg.url.rstrip("/") + "/" + spec.get("page", "/").lstrip("/")
+            await page.goto(login_url, wait_until="networkidle", timeout=60_000)
+            cookies_before = {c["name"]: c["value"] for c in await ctx.cookies()}
             for step in spec.get("steps", []):
                 if "fill" in step:
                     await page.locator(step["fill"]).first.fill(_value(step.get("text", "")), timeout=10_000)
                 elif "click" in step:
                     await page.locator(step["click"]).first.click(timeout=10_000)
+                elif "press" in step:
+                    await page.keyboard.press(step["press"])
                 await page.wait_for_load_state("networkidle")
-            if spec.get("success"):
-                await page.locator(spec["success"]).first.wait_for(timeout=15_000)
+            # Une connexion par action serveur ou fetch revient avant la redirection et le cookie (cas réel :
+            # DossierPrêt) : on attend une preuve, jusqu'à 15 s, au lieu de croire que tout s'est bien passé.
+            login_path = urlparse(login_url).path.rstrip("/")
+            proof = ""
+            for _ in range(30):
+                if spec.get("success"):
+                    # élément VISIBLE : le premier élément qui correspond peut être caché (menu mobile)
+                    if await page.locator(spec["success"]).filter(visible=True).count():
+                        proof = "élément de réussite visible"
+                        break
+                else:
+                    now = {c["name"]: c["value"] for c in await ctx.cookies()}
+                    moved = urlparse(page.url).path.rstrip("/") != login_path
+                    if moved and now != cookies_before:
+                        proof = "redirection et cookie de session"
+                        break
+                await page.wait_for_timeout(500)
+            if not proof:
+                err = await page.locator("[role=alert], .error, .erreur, [aria-invalid=true]").filter(visible=True).all_inner_texts()
+                raise RuntimeError(
+                    ("élément de réussite « " + spec["success"] + " » jamais visible" if spec.get("success")
+                     else "toujours sur la page de connexion ou aucun cookie posé après 15 s")
+                    + (f" (message affiché : {err[0][:100]})" if err else "")
+                    + ". Vérifie le compte de test et ajoute success = \"text=Se déconnecter\" (ou un texte visible une fois connecté).")
             STATE["storage"] = await ctx.storage_state()
             STATE["cookie"] = "; ".join(f"{c['name']}={c['value']}" for c in STATE["storage"]["cookies"])
             STATE["error"] = ""

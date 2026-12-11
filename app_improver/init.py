@@ -130,7 +130,9 @@ def render_toml(cfg: dict, login_page: str | None, notes: list[str]) -> str:
                   '    { fill = "input[type=email], input[name*=mail]", text = "$APP_IMPROVER_EMAIL" },',
                   '    { fill = "input[type=password]", text = "$APP_IMPROVER_PASSWORD" },',
                   '    { click = "button[type=submit]" },',
-                  ']}']
+                  # Preuve de connexion : sans elle, une connexion ratée passerait inaperçue et chaque écran
+                  # serait mesuré sur la page de connexion. Texte VISIBLE une fois connecté.
+                  '], success = "text=/Se déconnecter|Déconnexion|Mon compte|Log out|Sign out/i" }']
     lines += ["# Parcours à garder fonctionnels, en langage courant (l'agent en fait des parcours rejoués) :",
               '# flows = ["Se connecter puis ouvrir le tableau de bord"]',
               "", "[agent]", "max_budget_usd = 3.0", "max_changes  = 5",
