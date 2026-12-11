@@ -167,7 +167,7 @@ examples/        configuration d'exemple
 | Contenu visible et éléments interactifs | du texte ou un bouton disparaît |
 | SEO technique (titres, canonical, hreflang croisé, sitemap, robots.txt et moteurs de réponse IA, données structurées, contenu sans JavaScript) | un problème important apparaît |
 | Réactivité des clics et saisies (processeur ×4), avec la fonction en cause | une interaction ralentit (+20 % et +50 ms) ou ne marche plus |
-| Interface en mobile et bureau : défilement horizontal, textes qui se chevauchent ou coupés, images cassées ou déformées, cibles tactiles < 24 px, design dispersé | un défaut d'affichage apparaît |
+| Interface en mobile, tablette et bureau, et thème sombre (textes illisibles) : défilement horizontal, textes qui se chevauchent ou coupés, images cassées ou déformées, cibles tactiles < 24 px, design dispersé | un défaut d'affichage apparaît |
 | Fonctions : boutons sans effet ou qui plantent, liens morts, erreurs JavaScript, requêtes en échec, chargements bloqués | une fonction qui marchait casse |
 | Accessibilité : axe-core WCAG 2.2 + parcours réel au clavier | (rapporté et donné à l'agent) |
 | Failles connues des dépendances, en-têtes de sécurité | une faille critique ou haute est ajoutée |

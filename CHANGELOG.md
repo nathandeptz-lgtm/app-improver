@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 2.2.0 (11 déc. 2026), tablette et thème sombre
+- Contrôle de l'interface aussi en **tablette** (768 px), où les menus à moitié repliés débordent souvent.
+- **Thème sombre** : si le site en propose un, les textes devenus illisibles dans ce thème (contraste
+  < 4,5:1, mesuré sur le fond réel) sont signalés et bloquent une PR qui en ajoute.
+- Gitleaks vérifié sur GitHub : installé (8.28.0) et utilisé pour l'historique git.
+- Banc Sonnet : notes (4 critères dont thème sombre), notes@audit, taches, crm 9/9 ; 0 régression, 0,97 $.
+
 ## 2.1.0 (11 déc. 2026), secrets dans l'historique git
 - Un secret retiré du code reste lisible dans l'historique git : l'agent le cherche dans tous les commits
   (Gitleaks s'il est installé, ajouté au workflow ; sinon recherche intégrée, sans outil à installer, qui
