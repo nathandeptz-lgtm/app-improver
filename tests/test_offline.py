@@ -696,3 +696,22 @@ def test_exposure_public_files_cookies_and_build(tmp_path):
     assert "source map" in exposure.describe(after["exposure"])
     # Sans build de départ, un secret déjà présent n'est pas imputé à la PR.
     assert exposure.gate({"build": None}, after["exposure"]) == []
+
+
+def test_verify_lists_semgrep_alerts_added_by_pr(tmp_path):
+    import shutil as _sh
+    import pytest
+    import subprocess
+    from app_improver.agent import _pr_new_alerts
+    from app_improver.config import AppConfig
+    if not _sh.which("semgrep"):
+        pytest.skip("semgrep absent")
+    g = ["git", "-c", "user.name=a", "-c", "user.email=a@b"]
+    (tmp_path / "a.js").write_text("el.innerHTML = vieux;\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(g + ["add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run(g + ["commit", "-qm", "base"], cwd=tmp_path, check=True)
+    (tmp_path / "a.js").write_text("// pr\nel.innerHTML = vieux;\nres.innerHTML = `${q}`;\n", encoding="utf-8")
+    subprocess.run(g + ["commit", "-qam", "pr"], cwd=tmp_path, check=True)
+    txt = _pr_new_alerts(tmp_path, AppConfig(), None)
+    assert "a.js:3 inner-html" in txt and "a.js:2" not in txt, txt

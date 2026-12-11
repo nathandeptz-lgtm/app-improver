@@ -5,6 +5,8 @@ size-limit (poids du bundle), réunis dans un seul commentaire de PR. Gratuit : 
 """
 from __future__ import annotations
 
+import asyncio
+
 import shutil
 import subprocess
 import tempfile
@@ -18,6 +20,7 @@ from .measure import bundle_gate, bundle_stats
 from .interactions import interactions_gate, render_table as inp_table
 from .seo import render_table as seo_table, seo_gate
 from .journeys import gate as journeys_gate, load as load_journeys, render_table as journeys_table, run_journeys
+from .security import render_table as security_table, security_audit, security_gate
 from .ux import render_table as ux_table, ux_gate
 
 
@@ -34,7 +37,9 @@ async def measure_tree(tree: Path, cfg: AppConfig, out: Path, baseline: dict | N
         extras = {"seo": await _seo(cfg, runner), "inp": await _inp(cfg, runner),
                   "ux": await _ux(cfg, runner) if cfg.ux else None,
                   # parcours de la branche, rejoués sur la base aussi : un parcours nouveau peut y échouer
-                  "journeys": await run_journeys(cfg.url, journeys) if journeys and runner.is_up() else None}
+                  "journeys": await run_journeys(cfg.url, journeys) if journeys and runner.is_up() else None,
+                  # Semgrep, Knip, dépendances, exposition du build : une faille ajoutée par la PR la bloque
+                  "security": await asyncio.to_thread(security_audit, tree, cfg.url) if cfg.security else None}
     finally:
         runner.stop()
     bundle = bundle_stats(tree / cfg.dist_dir) if cfg.dist_dir else None
@@ -85,6 +90,9 @@ async def run_guard(repo: Path, base: str | None, pr_number: int | None) -> int:
     if x_b.get("ux"):
         lines.append("\n" + ux_table(x_b["ux"], x_a.get("ux")))
         problems += ux_gate(x_b["ux"], x_a.get("ux"))
+    if x_a.get("security"):
+        lines.append("\n" + security_table(x_b.get("security"), x_a["security"]))
+        problems += security_gate(x_b.get("security"), x_a["security"])
     if x_a.get("journeys"):
         lines.append("\n" + journeys_table(x_b.get("journeys"), x_a["journeys"]))
         problems += journeys_gate(x_b.get("journeys"), x_a["journeys"])

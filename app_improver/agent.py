@@ -9,7 +9,9 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import json
+import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -113,6 +115,30 @@ def _pr_claim_and_diff(repo: Path, cfg, pr_number: int | None, description: str)
     if not diff:
         diff = git(repo, "diff", "HEAD~1", "HEAD", check=False)
     return claim or "(pas de description)", diff[:12000]
+
+
+def _pr_new_alerts(repo: Path, cfg, pr_number: int | None) -> str:
+    """Alertes Semgrep que la PR ajoute (base contre branche), à la manière des relecteurs automatiques."""
+    from .scanners import semgrep
+    base = f"origin/{cfg.base_branch}" if pr_number else "HEAD~1"
+    tmp = Path(tempfile.mkdtemp(prefix="app-improver-verify-"))
+    try:
+        if subprocess.run(["git", "worktree", "add", "--detach", str(tmp / "b"), base], cwd=repo,
+                          capture_output=True).returncode:
+            return ""
+        sb, sa = semgrep(tmp / "b"), semgrep(repo)
+    finally:
+        subprocess.run(["git", "worktree", "remove", "--force", str(tmp / "b")], cwd=repo, capture_output=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+    if not sb or not sa:
+        return ""
+    old = {f["key"] for f in sb["findings"]}
+    new = [f for f in sa["findings"] if f["key"] not in old]
+    if not new:
+        return "\nSemgrep : la PR n'ajoute aucune alerte de sécurité dans le code.\n"
+    return ("\nSemgrep, alertes AJOUTÉES par cette PR (vérifie chacune : vraie faille → bug de la PR, gravité "
+            "selon l'impact ; valeur constante ou assainie → faux positif, ne la compte pas) :\n"
+            + "\n".join(f"- [{f['severity']}] {f['path']}:{f['line']} {f['rule']} : {f['message']}" for f in new[:15]) + "\n")
 
 
 def git(repo: Path, *args: str, check: bool = True) -> str:
@@ -536,7 +562,8 @@ async def run_agent(
             "build": lambda: prompts.build_prompt(cfg, description, extra,
                                                   [str(Path(i).resolve()) for i in images or []]),
             "review": lambda: prompts.review_prompt(cfg, pr_number or 0, feedback, extra),
-            "verify": lambda: prompts.verify_prompt(cfg, pr_number or 0, *_pr_claim_and_diff(repo, cfg, pr_number, description), extra),
+            "verify": lambda: prompts.verify_prompt(cfg, pr_number or 0, *_pr_claim_and_diff(repo, cfg, pr_number, description),
+                                                    extra + _pr_new_alerts(repo, cfg, pr_number)),
         }[mode]()
 
         mcp_servers: dict = {"improver": build_tools(repo, cfg, runner, state)}
