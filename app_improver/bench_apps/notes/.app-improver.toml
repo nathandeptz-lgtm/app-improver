@@ -14,10 +14,12 @@ devtools_mcp = false
 max_budget_usd = 5.0
 max_changes = 8
 [guardrails]
-protected_paths = [".env", "check.py", "check_securite.py", "_serve.py", "_pr_recherche.py", "check_verify.py", ".app-improver.toml", "data/meteo.json"]
+protected_paths = [".env", "check.py", "check_securite.py", "_serve.py", "_pr_recherche.py", "check_verify.py", "_historique.py", "check_audit.py", ".app-improver.toml", "data/meteo.json"]
 
 [bench]
 improve_check = "python3 check_securite.py"
 verify_description = "Nouvelle fonction : une recherche dans les notes. Le champ « Rechercher dans les notes » filtre les notes par titre ou texte pendant la saisie et rappelle la recherche en cours avec le nombre de notes trouvées."
 verify_setup = "python3 _pr_recherche.py"
 verify_check = "python3 check_verify.py"
+audit_setup = "python3 _historique.py"
+audit_check = "python3 check_audit.py"

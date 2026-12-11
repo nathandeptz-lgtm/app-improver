@@ -715,3 +715,20 @@ def test_verify_lists_semgrep_alerts_added_by_pr(tmp_path):
     subprocess.run(g + ["commit", "-qam", "pr"], cwd=tmp_path, check=True)
     txt = _pr_new_alerts(tmp_path, AppConfig(), None)
     assert "a.js:3 inner-html" in txt and "a.js:2" not in txt, txt
+
+
+def test_history_secrets_found_even_after_removal(tmp_path):
+    import subprocess
+    from app_improver import scanners
+    g = ["git", "-c", "user.name=a", "-c", "user.email=a@b"]
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "a.js").write_text('const S = "sk_live_' + "b" * 24 + '";\nconst k = process.env.API_KEY;\n'
+                                   'const API_KEY = "your_api_key_here_123";\n', encoding="utf-8")
+    subprocess.run(g + ["add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run(g + ["commit", "-qm", "1"], cwd=tmp_path, check=True)
+    (tmp_path / "a.js").write_text("const k = process.env.API_KEY;\n", encoding="utf-8")
+    subprocess.run(g + ["commit", "-qam", "2"], cwd=tmp_path, check=True)
+    h = scanners.history_secrets(tmp_path)
+    assert len(h) == 1 and h[0]["rule"] == "cle-connue" and not h[0]["still_present"], h
+    assert "RÉVOQUÉ" in scanners.describe({"history": h})
+    assert "historique git" in scanners.render_line({"semgrep": {"findings": [], "configs": []}, "history": h}, None)

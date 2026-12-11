@@ -103,11 +103,12 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
                 try:
                     name, task = bench_task(app)
                     repo = prepare_copy(APPS_DIR / name, tmp / name)
-                    if task["mode"] in ("review", "verify") and task.get("setup"):
-                        # Prépare la « PR » à relire : un commit existant sur lequel portent les commentaires.
+                    if task.get("setup"):
+                        # Prépare l'état de départ : la « PR » à relire, ou un historique (commits passés).
                         run(task["setup"], repo)
                         _git(repo, "-c", "user.name=bench", "-c", "user.email=bench@example.com", "add", "-A")
-                        _git(repo, "-c", "user.name=bench", "-c", "user.email=bench@example.com", "commit", "-qm", "PR à relire")
+                        if subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True).stdout.strip():
+                            _git(repo, "-c", "user.name=bench", "-c", "user.email=bench@example.com", "commit", "-qm", "PR à relire")
                     res = await run_agent(repo, task["mode"], description=task["description"],
                                           open_pr=False, verbose=False,
                                           overrides={"model": MODELS.get(model, model), "effort": effort,

@@ -10,6 +10,7 @@ est refusée, l'existant est seulement signalé à l'agent.
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -120,8 +121,11 @@ def parse_knip(stdout: str) -> dict | None:
     return res
 
 
-def code_scan(repo: Path) -> dict:
-    return {"semgrep": semgrep(repo), "knip": knip(repo)}
+def code_scan(repo: Path, history: bool = False) -> dict:
+    res = {"semgrep": semgrep(repo), "knip": knip(repo)}
+    if history:
+        res["history"] = history_secrets(repo)
+    return res
 
 
 def gate(before: dict | None, after: dict | None) -> list[str]:
@@ -136,7 +140,7 @@ def gate(before: dict | None, after: dict | None) -> list[str]:
 
 
 def describe(scan: dict | None, limit: int = 12) -> str:
-    if not scan or not (scan.get("semgrep") or scan.get("knip")):
+    if not scan or not (scan.get("semgrep") or scan.get("knip") or scan.get("history")):
         return ""
     lines = ["Analyse du code (Semgrep, Knip ; sans IA) :"]
     s = scan.get("semgrep")
@@ -149,6 +153,12 @@ def describe(scan: dict | None, limit: int = 12) -> str:
         if any(f["secret"] for f in fs):
             lines.append("  Un secret dans le code doit être retiré ET révoqué : déplace-le dans une variable "
                          "d'environnement et signale dans follow_ups qu'il faut le régénérer (il reste dans l'historique git).")
+    old = [h for h in scan.get("history") or [] if not h["still_present"]]
+    if old:
+        lines.append(f"- Historique git : {len(old)} secret(s) supprimé(s) du code mais toujours lisibles dans "
+                     f"l'historique (ex. {old[0]['path']}, commit {old[0]['commit']}). Les retirer du code ne suffit "
+                     "pas : chacun doit être RÉVOQUÉ et régénéré chez son fournisseur. Ne réécris pas l'historique "
+                     "toi-même ; mets la révocation en tête de follow_ups (priorité haute).")
     k = scan.get("knip")
     if k and any(k.values()):
         for key, label in (("files", "fichiers jamais importés"), ("dependencies", "dépendances inutilisées"),
@@ -181,6 +191,52 @@ def render_line(before: dict | None, after: dict | None) -> str:
     def f(c):
         return f"{c['haute']} haute(s), {c['moyenne']} moyenne(s), {c['secrets']} secret(s)" if c else "–"
     line = f"- Alertes de code Semgrep : {f(b)} → {f(a)}"
+    old = [h for h in before.get("history") or [] if not h["still_present"]]
+    if old:
+        line += f"\n- ⚠️ {len(old)} secret(s) encore lisibles dans l'historique git : à révoquer (voir le rapport)"
     if before.get("knip"):
         line += f"\n- Code mort (Knip, fichiers + dépendances) : {b['inutilise']} → {a['inutilise'] if a else '–'}"
     return line
+
+
+def history_secrets(repo: Path, max_commits: int = 1000) -> list[dict] | None:
+    """Secrets présents dans l'historique git (même supprimés depuis) : Gitleaks s'il est installé,
+    sinon recherche intégrée sur les lignes ajoutées par chaque commit. Chaque secret trouvé doit être révoqué."""
+    if not (repo / ".git").exists():
+        return None
+    if shutil.which("gitleaks"):
+        try:
+            p = subprocess.run(["gitleaks", "git", "--no-banner", "--redact", "--report-format", "json",
+                                "--report-path", "-", "--log-opts", f"-n {max_commits}", "."],
+                               cwd=repo, capture_output=True, text=True, timeout=300)
+            data = json.loads(p.stdout or "[]")
+            return [{"commit": d.get("Commit", "")[:8], "path": d.get("File", ""), "rule": d.get("RuleID", ""),
+                     "still_present": (repo / d.get("File", "")).exists() and d.get("Secret", "x") in
+                     (repo / d.get("File", "")).read_text(errors="replace")} for d in data][:30]
+        except Exception:  # noqa: BLE001
+            pass
+    from .exposure import SECRET_RE
+    cred = re.compile(r"""(?i)(api_?key|secret|password|passwd|access_?token|private_?key)\w*["']?\s*[:=]\s*["']([^\s"']{12,})["']""")
+    try:
+        p = subprocess.run(["git", "log", "-p", "--no-color", "-U0", f"-n{max_commits}", "--format=@@commit %H"],
+                           cwd=repo, capture_output=True, text=True, timeout=180, errors="replace")
+    except Exception:  # noqa: BLE001
+        return None
+    out, seen, commit, path = [], set(), "", ""
+    for line in p.stdout.splitlines():
+        if line.startswith("@@commit "):
+            commit = line[9:17]
+        elif line.startswith("+++ b/"):
+            path = line[6:]
+        elif line.startswith("+") and not line.startswith("+++"):
+            m = SECRET_RE.search(line) or cred.search(line)
+            if m and not re.search(r"(?i)example|exemple|placeholder|xxxx|your_|changeme|\$\{|process\.env|import\.meta", line):
+                secret = m.group(m.lastindex or 0)
+                if secret in seen:
+                    continue
+                seen.add(secret)
+                cur = repo / path
+                present = cur.exists() and secret in cur.read_text(errors="replace")
+                out.append({"commit": commit, "path": path, "rule": "cle-connue" if SECRET_RE.search(line) else "identifiant",
+                            "still_present": present})
+    return out[:30]

@@ -60,7 +60,7 @@ def header_issues(url: str, public: bool = False) -> list[dict]:
 
 def security_audit(repo: Path, base_url: str, production_url: str = "") -> dict:
     from .scanners import code_scan
-    res = {"npm": npm_audit(repo), "headers": header_issues(base_url.rstrip("/") + "/"), "code": code_scan(repo)}
+    res = {"npm": npm_audit(repo), "headers": header_issues(base_url.rstrip("/") + "/"), "code": code_scan(repo, history=True)}
     from .exposure import build_leaks, public_exposure
     res["exposure"] = {"public": public_exposure(production_url), "build": build_leaks(repo)}
     if production_url:
