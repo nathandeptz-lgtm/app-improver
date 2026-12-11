@@ -61,6 +61,8 @@ def header_issues(url: str, public: bool = False) -> list[dict]:
 def security_audit(repo: Path, base_url: str, production_url: str = "") -> dict:
     from .scanners import code_scan
     res = {"npm": npm_audit(repo), "headers": header_issues(base_url.rstrip("/") + "/"), "code": code_scan(repo)}
+    from .exposure import build_leaks, public_exposure
+    res["exposure"] = {"public": public_exposure(production_url), "build": build_leaks(repo)}
     if production_url:
         res["headers_public"] = header_issues(production_url, public=True)
     return res
@@ -68,17 +70,18 @@ def security_audit(repo: Path, base_url: str, production_url: str = "") -> dict:
 
 def security_gate(before: dict | None, after: dict | None) -> list[str]:
     """Bloque une PR qui ajoute une faille connue grave (critique ou haute) dans les dépendances."""
+    from .exposure import gate as exposure_gate
     from .scanners import gate as code_gate
     if not before or not after:
         return []
     if not before.get("npm") or not after.get("npm"):
-        return code_gate(before.get("code"), after.get("code"))
+        return code_gate(before.get("code"), after.get("code")) + exposure_gate(before.get("exposure"), after.get("exposure"))
     out = []
     for sev, label in (("critical", "critique"), ("high", "haute")):
         b, a = before["npm"].get(sev, 0), after["npm"].get(sev, 0)
         if a > b:
             out.append(f"dépendances : failles de gravité {label} {b} → {a} ({', '.join(after['npm']['paquets'][:3])})")
-    return out + code_gate(before.get("code"), after.get("code"))
+    return out + code_gate(before.get("code"), after.get("code")) + exposure_gate(before.get("exposure"), after.get("exposure"))
 
 
 def describe(sec: dict | None) -> str:
@@ -92,6 +95,9 @@ def describe(sec: dict | None) -> str:
     for key, where in (("headers", "appli locale"), ("headers_public", "site public")):
         if sec.get(key):
             lines.append(f"- en-têtes absents ({where}) : " + "; ".join(i["detail"] for i in sec[key]))
+    from .exposure import describe as exposure_describe
+    if exposure_describe(sec.get("exposure")):
+        lines.append(exposure_describe(sec.get("exposure")))
     from .scanners import describe as code_describe
     if sec.get("code") and code_describe(sec["code"]):
         lines.append(code_describe(sec["code"]))
@@ -123,6 +129,12 @@ def render_table(before: dict | None, after: dict | None) -> str:
     from .scanners import render_line
     if render_line(before.get("code"), (after or {}).get("code")):
         lines.append(render_line(before.get("code"), (after or {}).get("code")))
+    eb, ea = before.get("exposure") or {}, (after or {}).get("exposure") or {}
+    if eb.get("public"):
+        lines.append("- Exposé sur le site public : " + "; ".join(i["detail"] for i in eb["public"][:6]))
+    if (eb.get("build") or {}).get("secrets") or (ea.get("build") or {}).get("secrets"):
+        lines.append(f"- Secrets dans le JavaScript livré : {len((eb.get('build') or {}).get('secrets', []))} → "
+                     f"{len((ea.get('build') or {}).get('secrets', [])) if ea.get('build') else '–'}")
     if before.get("headers_public"):
         lines.append("- Site public : " + "; ".join(i["detail"] for i in before["headers_public"]))
     return "\n".join(lines) + "\n"

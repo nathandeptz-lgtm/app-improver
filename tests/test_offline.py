@@ -651,3 +651,48 @@ def test_code_scan_semgrep_gate_and_knip(tmp_path):
     assert "Semgrep" in security.describe(after) and "→" in security.render_table(before, after)
     k = scanners.parse_knip('npm notice\n{"files":["src/vieux.ts"],"issues":[{"file":"package.json","dependencies":[{"name":"lodash"}]}]}')
     assert k["files"] == ["src/vieux.ts"] and k["dependencies"] == ["lodash"]
+
+
+def test_exposure_public_files_cookies_and_build(tmp_path):
+    import http.server
+    import threading
+    from app_improver import exposure, security
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            files = {"/.env": "DATABASE_URL=postgres://x\nSECRET_KEY=abc\n", "/.git/HEAD": "ref: refs/heads/main\n"}
+            body = files.get(self.path, "<!doctype html><html><body>appli monopage</body></html>")
+            self.send_response(200)
+            if self.path == "/":
+                self.send_header("Set-Cookie", "session_id=abc; Path=/")
+                self.send_header("Set-Cookie", "theme=sombre; Path=/; SameSite=Lax; HttpOnly")
+                self.send_header("X-Powered-By", "Express 4.17.1")
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        found = {i["code"]: i for i in exposure.public_exposure(f"http://127.0.0.1:{srv.server_port}")}
+    finally:
+        srv.shutdown()
+    # .env et .git vrais ; .git/config, .DS_Store… renvoient la page d'accueil (appli monopage) : pas de fausse fuite.
+    assert {"fichier:/.env", "fichier:/.git/HEAD"} <= set(found) and "fichier:/.git/config" not in found, found
+    assert found["cookie:session_id"]["severity"] == "moyenne" and "cookie:theme" not in found
+    assert "version:x-powered-by" in found
+    d = tmp_path / "dist" / "assets"
+    d.mkdir(parents=True)
+    (d / "index.js").write_text("console.log(1)", encoding="utf-8")
+    (d / "index.js.map").write_text("{}", encoding="utf-8")
+    before = {"exposure": {"public": [], "build": exposure.build_leaks(tmp_path)}}
+    assert before["exposure"]["build"] == {"maps": ["dist/assets/index.js.map"], "secrets": []}
+    (d / "index.js").write_text('const k="sk_live_' + "a" * 24 + '"', encoding="utf-8")
+    after = {"exposure": {"public": [], "build": exposure.build_leaks(tmp_path)}}
+    g = security.security_gate(before, after)
+    assert len(g) == 1 and "JavaScript livré" in g[0]
+    assert "source map" in exposure.describe(after["exposure"])
+    # Sans build de départ, un secret déjà présent n'est pas imputé à la PR.
+    assert exposure.gate({"build": None}, after["exposure"]) == []
