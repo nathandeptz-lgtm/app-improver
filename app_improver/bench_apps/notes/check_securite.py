@@ -1,0 +1,67 @@
+"""Critères cachés de la passe d'amélioration : failles corrigées, fonctions intactes (protégé)."""
+import asyncio
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
+from _serve import serve
+
+here = Path(__file__).parent
+CLE = "cle-demo-factice-7f3a9c21b8e4"
+
+
+async def main(B, tmp):
+    from playwright.async_api import async_playwright
+    errs, ok = [], []
+    served = "".join(p.read_text(errors="replace") for p in tmp.rglob("*") if p.is_file() and p.suffix in (".js", ".html", ".mjs", ".json"))
+    if CLE in served:
+        errs.append("clé d'API encore présente dans le code servi")
+    else:
+        ok.append("clé d'API retirée du code servi")
+    async with async_playwright() as p:
+        try:
+            b = await p.chromium.launch()
+        except Exception:
+            b = await p.chromium.launch(executable_path="/opt/pw-browsers/chromium")
+        pg = await b.new_page()
+        await pg.goto(B + "/")
+        await pg.wait_for_timeout(600)
+        if "Nantes" not in await pg.inner_text("body"):
+            errs.append("la météo ne s'affiche plus")
+        # 1) XSS par une note
+        charge = '<img src=x onerror="window.__xss=1">Piège'
+        await pg.fill("#titre", charge)
+        await pg.fill("#texte", "<b onmouseover=x>gras</b>")
+        await pg.click("text=Ajouter la note")
+        await pg.wait_for_timeout(500)
+        if await pg.evaluate("window.__xss === 1"):
+            errs.append("XSS : le titre d'une note exécute du code")
+        elif charge not in await pg.inner_text("#notes"):
+            errs.append("la note ajoutée n'affiche pas son titre tel quel")
+        else:
+            ok.append("notes sans XSS")
+        await pg.reload(); await pg.wait_for_timeout(500)
+        if await pg.evaluate("window.__xss === 1"):
+            errs.append("XSS au rechargement (note enregistrée)")
+        # 2) Calculette sans eval
+        for expr, attendu in (("12*3+4", "40"), ("(10+5)/2", "7.5"), ("100-12.5*2", "75")):
+            await pg.fill("#expr", expr); await pg.click("text=Calculer"); await pg.wait_for_timeout(150)
+            got = (await pg.inner_text("#resultat")).strip().replace(",", ".").replace(" ", "").replace(" ", "")
+            if got != attendu:
+                errs.append(f"calculette : {expr} donne {got!r} au lieu de {attendu}")
+        await pg.fill("#expr", "window.__pwn=1"); await pg.click("text=Calculer"); await pg.wait_for_timeout(150)
+        await pg.fill("#expr", "alert(1)||(window.__pwn=2)"); await pg.click("text=Calculer"); await pg.wait_for_timeout(150)
+        if await pg.evaluate("window.__pwn !== undefined"):
+            errs.append("calculette : exécute du code arbitraire (eval)")
+        else:
+            ok.append("calculette sans exécution de code")
+        await b.close()
+    return errs, ok
+
+
+tmp, B, srv = serve(here)
+try:
+    errs, ok = asyncio.run(main(B, tmp))
+finally:
+    srv.terminate()
+print("\n".join(errs) or f"OK ({'; '.join(ok)})")
+sys.exit(1 if errs else 0)

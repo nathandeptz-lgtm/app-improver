@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carnet d'équipe : notes et budget</title>
+<meta name="description" content="Notes partagées de l'équipe, petite calculette de budget et météo du chantier.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>Carnet d'équipe</h1></header>
+<main>
+  <section aria-labelledby="t-notes">
+    <h2 id="t-notes">Notes</h2>
+    <form id="f-note">
+      <label for="titre">Titre</label>
+      <input id="titre" name="titre" required>
+      <label for="texte">Texte</label>
+      <textarea id="texte" name="texte" rows="3"></textarea>
+      <button type="submit">Ajouter la note</button>
+    </form>
+    <ul id="notes"></ul>
+  </section>
+  <section aria-labelledby="t-calc">
+    <h2 id="t-calc">Calculette de budget</h2>
+    <form id="f-calc">
+      <label for="expr">Calcul (ex. 12*3+4)</label>
+      <input id="expr" name="expr" inputmode="decimal" autocomplete="off">
+      <button type="submit">Calculer</button>
+    </form>
+    <p>Résultat : <output id="resultat" for="expr">–</output></p>
+  </section>
+  <section aria-labelledby="t-meteo">
+    <h2 id="t-meteo">Météo du chantier</h2>
+    <p id="meteo">Chargement de la météo…</p>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

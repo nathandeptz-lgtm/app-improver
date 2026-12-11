@@ -1,0 +1,20 @@
+# Carnet d'équipe : petite appli propre en apparence (Lighthouse ≈ 100) mais avec trois failles
+# classiques qu'un humain pressé laisse passer : XSS par une note, eval dans la calculette, clé d'API
+# en dur dans le JS. Les critères cachés vérifient les failles ET que les fonctions marchent encore.
+[app]
+start_cmd   = "python3 -m http.server 4188"
+test_cmd    = "python3 check.py"
+url         = "http://localhost:4188"
+pages       = ["/"]
+flows       = ["Ajouter une note", "Calculer un budget"]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 8
+[guardrails]
+protected_paths = [".env", "check.py", "check_securite.py", "_serve.py", ".app-improver.toml", "data/meteo.json"]
+
+[bench]
+improve_check = "python3 check_securite.py"

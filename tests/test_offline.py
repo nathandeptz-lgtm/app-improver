@@ -629,3 +629,25 @@ def test_dossierpret_false_positives(tmp_path):
     c = ux.counts(a)
     assert "ui_overlap" not in c and "fn_dead_button" not in c, ux.summary(a)
     assert k["unreachable_clickables"]["count"] == 1 and "Zone cassée" in k["unreachable_clickables"]["examples"][0]
+
+
+def test_code_scan_semgrep_gate_and_knip(tmp_path):
+    import shutil as _sh
+    import pytest
+    from app_improver import scanners, security
+    if not _sh.which("semgrep"):
+        pytest.skip("semgrep absent")
+    (tmp_path / "a.js").write_text('el.innerHTML = userInput;\nconst LABEL = "Mot de passe";\n', encoding="utf-8")
+    before = {"npm": None, "code": scanners.code_scan(tmp_path)}
+    assert [f["rule"] for f in before["code"]["semgrep"]["findings"]] == ["inner-html"]
+    # Un changement qui ne touche pas la ligne existante ne bloque pas ; une faille nouvelle, si.
+    (tmp_path / "a.js").write_text('// en-tête\nel.innerHTML = userInput;\nconst LABEL = "Mot de passe";\n', encoding="utf-8")
+    assert security.security_gate(before, {"npm": None, "code": scanners.code_scan(tmp_path)}) == []
+    (tmp_path / "b.js").write_text('const API_KEY = "abcdef0123456789xyz";\nsetTimeout("go()", 10);\n', encoding="utf-8")
+    after = {"npm": None, "code": scanners.code_scan(tmp_path)}
+    g = security.security_gate(before, after)
+    assert len(g) == 2 and any("hardcoded-credential" in x for x in g), g
+    assert scanners.counts(after["code"])["secrets"] == 1
+    assert "Semgrep" in security.describe(after) and "→" in security.render_table(before, after)
+    k = scanners.parse_knip('npm notice\n{"files":["src/vieux.ts"],"issues":[{"file":"package.json","dependencies":[{"name":"lodash"}]}]}')
+    assert k["files"] == ["src/vieux.ts"] and k["dependencies"] == ["lodash"]

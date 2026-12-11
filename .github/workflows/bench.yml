@@ -40,7 +40,7 @@ jobs:
           python-version: "3.12"
       - name: Installer
         run: |
-          pip install . pillow
+          pip install . pillow semgrep
           python -m playwright install --with-deps chromium
       - name: Lancer le banc
         env:

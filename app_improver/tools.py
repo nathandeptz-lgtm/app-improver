@@ -20,7 +20,7 @@ from .seo import seo_audit, summary_for_agent
 
 SERVER_NAME = "improver"
 READ_ONLY_BASENAMES = ("measure_performance", "ux_check", "run_journeys", "visual_diff", "screenshot", "check_accessibility", "bundle_report", "seo_check", "measure_interactions", "web_guidance",
-                       "design_profile", "run_checks")
+                       "design_profile", "run_checks", "code_scan")
 TOOL_BASENAMES = READ_ONLY_BASENAMES + ("restart_app", "commit_change", "undo_last_change")
 TOOL_NAMES = [f"mcp__{SERVER_NAME}__{n}" for n in TOOL_BASENAMES]
 READ_ONLY_TOOL_NAMES = [f"mcp__{SERVER_NAME}__{n}" for n in READ_ONLY_BASENAMES]
@@ -309,6 +309,21 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         return _text("\n\n".join(lines) or "Aucune vérification configurée.")
 
     @tool(
+        "code_scan",
+        "Analyse statique du code par Semgrep (failles XSS, eval, secrets en dur, jetons dans localStorage, "
+        "règles communautaires p/javascript, p/react, p/secrets quand disponibles) et Knip (fichiers, "
+        "dépendances et exports inutilisés). Sans IA. Relance-le après une correction de sécurité ou un "
+        "nettoyage pour vérifier ; une nouvelle alerte haute ou moyenne bloque la PR.",
+        {"type": "object", "properties": {}},
+    )
+    async def code_scan_tool(args):
+        from .scanners import code_scan, describe as code_describe
+        res = await asyncio.to_thread(code_scan, repo)
+        if not res.get("semgrep") and not res.get("knip"):
+            return _text("Semgrep n'est pas installé (pip install semgrep) et Knip n'a pas tourné : analyse indisponible.")
+        return _text(code_describe(res, limit=40) or "Aucune alerte.")
+
+    @tool(
         "commit_change",
         "Enregistre UNE amélioration terminée et vérifiée dans un commit dédié (un commit par "
         "amélioration, pour que les relecteurs puissent garder ou retirer chacune). Lance les "
@@ -472,7 +487,7 @@ def make_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
         state.setdefault("reverted", []).append(last)
         return _text(f"Commit {last['sha']} ({last['message']}) annulé.")
 
-    return [measure_performance, ux_check, run_journeys_tool, visual_diff_tool, screenshot, check_accessibility, bundle_report, seo_check, measure_interactions, web_guidance, design_profile, run_checks,
+    return [measure_performance, ux_check, run_journeys_tool, visual_diff_tool, screenshot, check_accessibility, bundle_report, seo_check, measure_interactions, web_guidance, design_profile, run_checks, code_scan_tool,
             restart_app, commit_change, undo_last_change]
 
 

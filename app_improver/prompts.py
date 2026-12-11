@@ -119,6 +119,9 @@ def system(playbook_dir: str) -> str:
               "(liste JSON de {name, page, steps}) et vérifie qu'il passe : il deviendra un test rejoué à chaque PR")
     lines += ("\n- outil visual_diff : avant de conclure, compare l'écran aux captures de départ ; tout changement "
               "visuel que tu n'as pas voulu (autre page, autre zone) est un effet de bord à corriger")
+    lines += ("\n- outil code_scan : Semgrep (failles XSS, eval, secrets en dur) et Knip (code et dépendances "
+              "inutilisés), outils reconnus et sans IA ; relance-le après une correction de sécurité ou un "
+              "nettoyage. Une nouvelle alerte haute ou moyenne bloque la PR")
     lines += ("\n- outil web_guidance : guides officiels et à jour de l'équipe Chrome (avec compatibilité "
               "navigateurs) ; consulte-le avant d'employer une API récente ou quand le guide local ne suffit pas")
     return SYSTEM.replace("{playbooks}", lines)

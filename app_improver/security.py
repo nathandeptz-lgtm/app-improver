@@ -59,7 +59,8 @@ def header_issues(url: str, public: bool = False) -> list[dict]:
 
 
 def security_audit(repo: Path, base_url: str, production_url: str = "") -> dict:
-    res = {"npm": npm_audit(repo), "headers": header_issues(base_url.rstrip("/") + "/")}
+    from .scanners import code_scan
+    res = {"npm": npm_audit(repo), "headers": header_issues(base_url.rstrip("/") + "/"), "code": code_scan(repo)}
     if production_url:
         res["headers_public"] = header_issues(production_url, public=True)
     return res
@@ -67,14 +68,17 @@ def security_audit(repo: Path, base_url: str, production_url: str = "") -> dict:
 
 def security_gate(before: dict | None, after: dict | None) -> list[str]:
     """Bloque une PR qui ajoute une faille connue grave (critique ou haute) dans les dépendances."""
-    if not before or not after or not before.get("npm") or not after.get("npm"):
+    from .scanners import gate as code_gate
+    if not before or not after:
         return []
+    if not before.get("npm") or not after.get("npm"):
+        return code_gate(before.get("code"), after.get("code"))
     out = []
     for sev, label in (("critical", "critique"), ("high", "haute")):
         b, a = before["npm"].get(sev, 0), after["npm"].get(sev, 0)
         if a > b:
             out.append(f"dépendances : failles de gravité {label} {b} → {a} ({', '.join(after['npm']['paquets'][:3])})")
-    return out
+    return out + code_gate(before.get("code"), after.get("code"))
 
 
 def describe(sec: dict | None) -> str:
@@ -88,6 +92,9 @@ def describe(sec: dict | None) -> str:
     for key, where in (("headers", "appli locale"), ("headers_public", "site public")):
         if sec.get(key):
             lines.append(f"- en-têtes absents ({where}) : " + "; ".join(i["detail"] for i in sec[key]))
+    from .scanners import describe as code_describe
+    if sec.get("code") and code_describe(sec["code"]):
+        lines.append(code_describe(sec["code"]))
     if n and (n["critical"] or n["high"]):
         lines.append("À FAIRE dans cette passe (commit séparé) : supprime les failles critiques et hautes des "
                      "dépendances de production. Monte la version du paquet en cause vers la version corrigée "
@@ -113,6 +120,9 @@ def render_table(before: dict | None, after: dict | None) -> str:
         lines.append(f"- Failles connues dans les dépendances : {f(nb)} → {f(na)}")
     hb, ha = len(before.get("headers", [])), len((after or {}).get("headers", [])) if after else None
     lines.append(f"- En-têtes de sécurité manquants (appli) : {hb} → {ha if ha is not None else '–'}")
+    from .scanners import render_line
+    if render_line(before.get("code"), (after or {}).get("code")):
+        lines.append(render_line(before.get("code"), (after or {}).get("code")))
     if before.get("headers_public"):
         lines.append("- Site public : " + "; ".join(i["detail"] for i in before["headers_public"]))
     return "\n".join(lines) + "\n"

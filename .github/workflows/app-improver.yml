@@ -105,7 +105,7 @@ jobs:
         # Par défaut : copie du dossier app-improver dans tools/app-improver du dépôt.
         # Sinon, définis la variable de dépôt APP_IMPROVER_SOURCE (ex. git+https://github.com/moi/app-improver).
         run: |
-          pip install "${{ vars.APP_IMPROVER_SOURCE || './tools/app-improver' }}"
+          pip install "${{ vars.APP_IMPROVER_SOURCE || './tools/app-improver' }}" semgrep
           python -m playwright install --with-deps chromium
 
       - name: Lancer l'agent

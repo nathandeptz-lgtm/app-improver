@@ -1,0 +1,63 @@
+# Règles Semgrep embarquées (sans réseau) : failles web courantes qu'un agent peut introduire ou corriger.
+# En CI, les paquets officiels p/javascript, p/typescript, p/react et p/secrets s'y ajoutent.
+rules:
+  - id: app-improver.eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "eval/new Function exécute du texte comme du code : injection possible."
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: setTimeout("...", ...)
+  - id: app-improver.inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "innerHTML/outerHTML/insertAdjacentHTML avec une valeur non constante : risque de XSS. Préfère textContent ou un rendu échappé."
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = $X
+          - pattern: $EL.outerHTML = $X
+          - pattern: $EL.insertAdjacentHTML($P, $X)
+      - pattern-not: $EL.innerHTML = "..."
+      - pattern-not: $EL.innerHTML = ''
+  - id: app-improver.document-write
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "document.write bloque l'affichage et ouvre la porte aux injections."
+    pattern: document.write(...)
+  - id: app-improver.react-dangerous-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "dangerouslySetInnerHTML : vérifie que le contenu est assaini (DOMPurify) ou constant."
+    pattern: <$C dangerouslySetInnerHTML={...} />
+  - id: app-improver.token-in-localstorage
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Jeton de session dans localStorage : lisible par tout script injecté. Préfère un cookie HttpOnly."
+    pattern-regex: localStorage\.setItem\(\s*["'`][^"'`]*(token|jwt|session|auth)[^"'`]*["'`]
+  - id: app-improver.hardcoded-secret
+    languages: [generic]
+    severity: ERROR
+    message: "Secret écrit en dur (clé d'API, jeton) : à déplacer dans une variable d'environnement, et à révoquer."
+    pattern-regex: (sk-ant-[A-Za-z0-9_-]{20,}|sk_live_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN (RSA |EC )?PRIVATE KEY-----)
+  - id: app-improver.http-fetch
+    languages: [javascript, typescript]
+    severity: INFO
+    message: "Appel en http:// (non chiffré) : à passer en https://."
+    pattern-regex: fetch\(\s*["'`]http://(?!localhost|127\.0\.0\.1)
+  - id: app-improver.hardcoded-credential
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Identifiant (clé, mot de passe, jeton) écrit en dur dans le code client : visible par tous. Passe par le serveur ou une variable d'environnement."
+    patterns:
+      - pattern-either:
+          - pattern: const $K = "$V"
+          - pattern: let $K = "$V"
+          - pattern: var $K = "$V"
+          - pattern: "{..., $K: \"$V\", ...}"
+      - metavariable-regex:
+          metavariable: $K
+          regex: (?i).*(api_?key|secret|password|passwd|access_?token|private_?key).*
+      - metavariable-regex:
+          metavariable: $V
+          regex: ^[^\s]{12,}$
