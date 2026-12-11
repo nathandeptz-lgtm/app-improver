@@ -297,6 +297,45 @@ async def _probe_button(ctx, url: str, bid: int, label: str) -> str | None:
         await pg.close()
 
 
+# Champs de formulaire : bon clavier sur mobile (type) et saisie automatique (WCAG 1.3.5, autocomplete).
+FORM_JS = r"""
+() => {
+  const out = {type: [], autocomplete: []};
+  const KINDS = [
+    [/e-?mail|courriel|adresse (é|e)lectronique/i, 'email', 'email', 'email'],
+    [/t(é|e)l(é|e)phone|portable|mobile|phone|\btel\b/i, 'tel', 'tel', 'tel'],
+    [/mot de passe|password|mdp/i, 'password', null, 'current-password new-password'],
+    [/code postal|postal|zip/i, null, null, 'postal-code'],
+    [/pr(é|e)nom|first.?name|given/i, null, null, 'given-name'],
+    [/^(nom|nom de famille|last.?name|family.?name)\b/i, null, null, 'family-name'],
+    [/^(nom complet|full.?name|votre nom|name)$/i, null, null, 'name'],
+    [/adresse(?! (é|e)lectronique| e-?mail)|address|rue/i, null, null, 'street-address address-line1'],
+    [/ville|city/i, null, null, 'address-level2'],
+  ];
+  for (const el of document.querySelectorAll('input, textarea')) {
+    const t = (el.getAttribute('type') || 'text').toLowerCase();
+    if (['hidden','submit','button','checkbox','radio','file','range','color','search','image','reset','date','time','number'].includes(t)) continue;
+    if (el.checkVisibility && !el.checkVisibility()) continue;
+    let label = el.getAttribute('aria-label') || '';
+    if (!label && el.id) { const l = document.querySelector(`label[for="${CSS.escape(el.id)}"]`); if (l) label = l.innerText; }
+    if (!label && el.closest('label')) label = el.closest('label').innerText;
+    label = (label || el.getAttribute('placeholder') || el.name || el.id || '').trim().replace(/\s+/g, ' ');
+    const hay = label + ' ' + (el.name || '') + ' ' + (el.id || '');
+    const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+    for (const [re, wantType, , wantAc] of KINDS) {
+      if (!re.test(label) && !re.test(el.name || '') && !re.test(el.id || '')) continue;
+      if (wantType && t !== wantType && !(wantType === 'password' && t === 'text' && el.dataset.reveal !== undefined))
+        out.type.push(`« ${label.slice(0, 40)} » : type=${t} au lieu de ${wantType}`);
+      if (!ac && wantAc) out.autocomplete.push(`« ${label.slice(0, 40)} » : autocomplete="${wantAc.split(' ')[0]}" manquant`);
+      break;
+    }
+  }
+  out.type = out.type.slice(0, 5); out.autocomplete = out.autocomplete.slice(0, 6);
+  return out;
+}
+"""
+
+
 async def functional_audit(base_url: str, pages: list[str], max_buttons: int = 12, max_links: int = 60) -> dict:
     from playwright.async_api import async_playwright
     host = urlparse(base_url).netloc
@@ -321,6 +360,7 @@ async def functional_audit(base_url: str, pages: list[str], max_buttons: int = 1
                     await pg.goto(url, wait_until="networkidle", timeout=45_000)
                     await pg.wait_for_timeout(2_500)
                     info = await pg.evaluate(FUNC_JS)
+                    info["fields"] = await pg.evaluate(FORM_JS)
                 except Exception as e:  # noqa: BLE001
                     res["pages"][page] = {"erreur": str(e).splitlines()[0][:160]}
                     await pg.close()
@@ -343,6 +383,8 @@ async def functional_audit(base_url: str, pages: list[str], max_buttons: int = 1
                     "dead_buttons": dead_buttons[:6],
                     "stuck_loading": bool(info["busy"]),
                     "forms_without_submit": [f["name"] for f in info["forms"] if not f["has_submit"]][:3],
+                    "field_types": info["fields"]["type"],
+                    "field_autocomplete": info["fields"]["autocomplete"],
                     "buttons_tested": min(len(info["buttons"]), max_buttons),
                 }
         finally:
@@ -420,6 +462,10 @@ def issues(a: dict | None) -> list[dict]:
             add("fn_dead_button", page, "haute", e)
         if r.get("stuck_loading"):
             add("fn_stuck_loading", page, "haute", "un indicateur de chargement reste affiché après 2,5 s de calme réseau")
+        for x in r.get("field_types", []):
+            add("fn_field_type", page, "moyenne", f"champ au mauvais type (mauvais clavier sur mobile, pas de vérification) : {x}")
+        if r.get("field_autocomplete"):
+            add("fn_autocomplete", page, "basse", "saisie automatique absente (WCAG 1.3.5) : " + "; ".join(r["field_autocomplete"][:4]))
         for name in r.get("forms_without_submit", []):
             add("fn_form_no_submit", page, "moyenne", f"formulaire « {name} » sans bouton d'envoi")
     for link in f.get("dead_links", []):
@@ -450,7 +496,7 @@ def ux_gate(before: dict | None, after: dict | None) -> list[str]:
     b, a = counts(before), counts(after)
     regs = []
     for code, n in a.items():
-        if code in ("ui_inconsistent", "ui_long_lines", "ui_small_text"):
+        if code in ("ui_inconsistent", "ui_long_lines", "ui_small_text", "fn_autocomplete"):
             continue  # signalés, pas bloquants : affaire de goût et de contexte
         if n > b.get(code, 0):
             ex = next(i["detail"] for i in reversed(issues(after)) if i["code"] == code)

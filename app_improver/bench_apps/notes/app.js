@@ -27,6 +27,11 @@ document.getElementById("f-calc").addEventListener("submit", (e) => {
   document.getElementById("resultat").textContent = res;
 });
 
+document.getElementById("f-resume").addEventListener("submit", (e) => {
+  e.preventDefault();
+  document.getElementById("resume-ok").textContent = `C'est noté : le résumé partira à ${e.target.courriel.value} chaque lundi.`;
+});
+
 async function meteo() {
   const el = document.getElementById("meteo");
   try {

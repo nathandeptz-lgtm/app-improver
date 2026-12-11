@@ -58,3 +58,11 @@ rejoué à chaque PR (garde-fou) et par `app-improver guard`. Exemple :
 Un bon parcours vérifie le **résultat** visible (texte, nombre d'éléments, URL), pas seulement le clic.
 Préfère les sélecteurs stables (rôle et nom accessible, id) aux classes CSS. Mets-le au point avec
 `run_journeys` (argument `journeys`) avant de l'écrire.
+
+## Formulaires
+- Chaque champ a le bon `type` (email, tel, url) : bon clavier sur mobile et vérification par le navigateur.
+- `autocomplete` sur les champs de la personne (email, tel, given-name, family-name, street-address,
+  postal-code, current-password à la connexion, new-password à l'inscription) : remplissage en un geste
+  (WCAG 1.3.5). Ne mets jamais `autocomplete="off"` sur un mot de passe.
+- Un envoi a toujours un retour visible (message de succès ou erreur près du champ, liée par
+  `aria-describedby`), et les erreurs disent quoi corriger.

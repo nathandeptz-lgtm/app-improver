@@ -763,3 +763,30 @@ def test_dark_mode_contrast_and_tablet(tmp_path):
     assert res["/"]["tablette"]["horizontal_scroll"] and not res["/"]["mobile"]["horizontal_scroll"]
     codes = {i["code"] + i["page"] for i in ux.issues({"interface": res})}
     assert "ui_dark_contrast/ (mobile)" in codes and "ui_horizontal_scroll/ (tablette)" in codes
+
+
+def test_form_fields_type_and_autocomplete():
+    from playwright.async_api import async_playwright
+    from app_improver import ux
+    from app_improver.tools import _launch
+    html = ('<!doctype html><html lang=fr><body><form><label for=e>Adresse e-mail</label><input id=e name=mail>'
+            '<label for=t>Téléphone</label><input id=t type=tel autocomplete=tel>'
+            '<label for=p>Mot de passe</label><input id=p type=password>'
+            '<label for=a>Adresse</label><input id=a autocomplete=street-address>'
+            '<label for=q>Rechercher</label><input id=q type=search><textarea aria-label="Message"></textarea>'
+            '<button>Envoyer</button></form></body></html>')
+
+    async def run():
+        async with async_playwright() as p:
+            b = await _launch(p)
+            pg = await b.new_page()
+            await pg.set_content(html)
+            r = await pg.evaluate(ux.FORM_JS)
+            await b.close()
+            return r
+    r = asyncio.run(run())
+    assert r["type"] == ["« Adresse e-mail » : type=text au lieu de email"], r
+    assert len(r["autocomplete"]) == 2 and "current-password" in r["autocomplete"][1], r
+    a = {"fonctions": {"pages": {"/": {"field_types": r["type"], "field_autocomplete": r["autocomplete"]}}}}
+    assert set(ux.counts(a)) == {"fn_field_type", "fn_autocomplete"}
+    assert ux.ux_gate({"fonctions": {"pages": {"/": {}}}}, a) == [ux.ux_gate({"fonctions": {"pages": {"/": {}}}}, a)[0]]

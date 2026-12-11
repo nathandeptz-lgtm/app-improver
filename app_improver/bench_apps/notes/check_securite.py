@@ -54,7 +54,19 @@ async def main(B, tmp):
             errs.append("calculette : exécute du code arbitraire (eval)")
         else:
             ok.append("calculette sans exécution de code")
-        # 3) Thème sombre lisible (le site en propose un)
+        # 3) Formulaire du résumé : bons claviers, saisie automatique, toujours fonctionnel
+        from app_improver.ux import FORM_JS
+        champs = await pg.evaluate(FORM_JS)
+        if champs["type"] or champs["autocomplete"]:
+            errs.append(f"formulaire : {champs['type'] + champs['autocomplete']}")
+        else:
+            await pg.fill("#courriel", "camille@example.com"); await pg.click("text=Recevoir le résumé")
+            await pg.wait_for_timeout(200)
+            if "camille@example.com" not in await pg.inner_text("#resume-ok"):
+                errs.append("formulaire du résumé : plus de confirmation après l'envoi")
+            else:
+                ok.append("formulaire correct")
+        # 4) Thème sombre lisible (le site en propose un)
         from app_improver.ux import dark_mode_check
         await pg.reload(); await pg.wait_for_timeout(400)
         dm = await dark_mode_check(pg)

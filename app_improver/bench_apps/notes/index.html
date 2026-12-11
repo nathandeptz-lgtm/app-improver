@@ -31,6 +31,17 @@
     </form>
     <p>Résultat : <output id="resultat" for="expr">–</output></p>
   </section>
+  <section aria-labelledby="t-resume">
+    <h2 id="t-resume">Résumé de la semaine</h2>
+    <form id="f-resume">
+      <label for="courriel">Adresse e-mail</label>
+      <input id="courriel" name="courriel" required>
+      <label for="tel">Téléphone (pour les urgences)</label>
+      <input id="tel" name="tel">
+      <button type="submit">Recevoir le résumé</button>
+    </form>
+    <p id="resume-ok" role="status"></p>
+  </section>
   <section aria-labelledby="t-meteo">
     <h2 id="t-meteo">Météo du chantier</h2>
     <p id="meteo">Chargement de la météo…</p>
