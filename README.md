@@ -156,6 +156,7 @@ examples/        configuration d'exemple
 | Accessibilité : axe-core WCAG 2.2 + parcours réel au clavier | (rapporté et donné à l'agent) |
 | Failles connues des dépendances, en-têtes de sécurité | une faille critique ou haute est ajoutée |
 | Code analysé par **Semgrep** (XSS, `eval`, secrets et clés en dur, jetons en localStorage ; + règles communautaires p/javascript, p/react, p/secrets en CI) et **Knip** (fichiers, dépendances et exports inutilisés) | une nouvelle alerte haute ou moyenne, ou un secret, apparaît |
+| Exposition : fichiers sensibles servis sur le site public (.env, .git…), cookies de session mal protégés, source maps et secrets dans le JavaScript livré | un secret apparaît dans le JavaScript livré |
 | Téléphone lent en 3G lente | (rapporté dans la PR et le bilan) |
 | Régression visuelle : captures du code avant/après en 390 et 1280 px, bruit (dates, carrousels) retiré | (zones changées dans la PR, images avant/après dans le bilan ; l'agent vérifie ses effets de bord) |
 | Parcours utilisateur rejoués (ceux du projet + ceux que l'agent écrit dans `.github/app-improver-parcours.json`) | un parcours qui marchait casse, ou un parcours ajouté ne passe pas |
@@ -170,7 +171,7 @@ simples à montrer à un client ([exemple](docs/exemple-bilan.html)).
 Sonnet, 3 applis, 0,96 $ : **notes, 3 failles sur 3 corrigées** (XSS → textContent, eval → petit analyseur
 arithmétique qui donne les mêmes résultats, clé retirée avec rappel de la révoquer), les 2 fonctions toujours
 justes ; taches 25 → 0 défauts d'interface et sa faille innerHTML retirée ; crm 9/9 critères cachés ;
-0 régression.
+0 régression. Second banc après l'ajout des contrôles d'exposition : crm 9/9, taches 25 → 0, notes 3/3, 0 régression.
 
 ## Sur une vraie appli (v1.5)
 

@@ -7,6 +7,12 @@
   joignable (CI). **Knip** : fichiers, dépendances et exports inutilisés (CI).
 - Outil `code_scan` pour l'agent ; résultats dans le rapport, la PR et le bilan. Garde-fou : une PR qui
   ajoute une alerte haute ou moyenne, ou un secret, est bloquée (l'existant est seulement signalé).
+- **Exposition** (inspiré des règles passives de ZAP) : sur le site public, fichiers sensibles servis par
+  erreur (.env, .git, .npmrc, sauvegardes ; vérifiés par leur contenu, pas de fausse alerte sur une appli
+  monopage), cookies de session sans HttpOnly/Secure/SameSite, version du serveur annoncée ; dans le build,
+  source maps livrées et secrets intégrés au JavaScript (bloque la PR s'il en apparaît un).
+- Passe de réparation aussi quand un défaut grave de l'interface présent au départ l'est encore à la fin
+  (vu au banc : défilement horizontal corrigé puis recassé par un commit suivant).
 - Appli de test « notes » : trois failles cachées (XSS stockée, eval, clé d'API en dur) et critères qui
   vérifient aussi que les fonctions marchent encore.
 - Corrigé après la démo sur une 2e vraie appli : connexion annoncée réussie alors que l'appli restait sur la
