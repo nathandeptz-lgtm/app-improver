@@ -23,7 +23,7 @@ Claude Sonnet 5.5, avec une passe de secours sur Claude Opus 5.5.
 | `app-improver guard --pr 42` | Sans IA, donc gratuit : compare la branche à sa base (scores, LCP, TBT, CLS, poids du JS, SEO, réactivité des clics, interface et fonctions, parcours) et commente la PR. Tourne sur toutes les PR. |
 | `app-improver verify --pr 42` | Teste une PR, même écrite par un humain, comme un testeur : vérifie chaque promesse de sa description dans un vrai navigateur, essaie les cas limites et commente un verdict (vérifiée, en partie, bugs avec le parcours qui les reproduit). Ne modifie rien. Environ 0,10 $. |
 | `app-improver suivi` | Sans IA : vitesse chez les vrais visiteurs Chrome avant/après la dernière PR fusionnée (historique CrUX). |
-| `app-improver bench` | Banc d'essai sur les 13 applis de test intégrées (comparer des modèles, vérifier une version). |
+| `app-improver bench` | Banc d'essai sur les 16 applis de test intégrées (comparer des modèles, vérifier une version). |
 
 ## Ce qu'il fait mieux que les agents existants
 
@@ -43,6 +43,7 @@ défauts connus, et la réponse d'App Improver :
 | L'agent planifié repropose chaque semaine la même PR refusée. | **Mémoire** : il lit les PR App Improver acceptées et refusées (et le dernier commentaire) avant de choisir. |
 | Il faut tout refaire à la main après la revue. | **Mode review** : commente la PR, l'agent applique tes remarques sur la même branche. |
 | Agents qui poussent, suppriment ou lisent des secrets. | **Garde-fous** : l'agent ne peut ni pousser, ni faire de `git` lui-même, ni toucher `.env`, les workflows CI, les fichiers protégés, ni lancer de script téléchargé. Ce qu'il n'a pas validé par un commit est jeté. |
+| Les agents de code ajoutent des failles (XSS, `eval`, clés en dur) sans le voir. | Les outils reconnus du marché **Semgrep** et **Knip** tournent avant et après : l'agent corrige l'existant, et une PR qui ajoute une faille ou un secret est bloquée. |
 | Coût qui dérape. | Plafond `max_budget_usd` et `max_turns` par passe. |
 
 La version 0.4 s'appuie sur une étude de **1 000 agents open source** (catalogue en tableur
@@ -154,6 +155,7 @@ examples/        configuration d'exemple
 | Fonctions : boutons sans effet ou qui plantent, liens morts, erreurs JavaScript, requêtes en échec, chargements bloqués | une fonction qui marchait casse |
 | Accessibilité : axe-core WCAG 2.2 + parcours réel au clavier | (rapporté et donné à l'agent) |
 | Failles connues des dépendances, en-têtes de sécurité | une faille critique ou haute est ajoutée |
+| Code analysé par **Semgrep** (XSS, `eval`, secrets et clés en dur, jetons en localStorage ; + règles communautaires p/javascript, p/react, p/secrets en CI) et **Knip** (fichiers, dépendances et exports inutilisés) | une nouvelle alerte haute ou moyenne, ou un secret, apparaît |
 | Téléphone lent en 3G lente | (rapporté dans la PR et le bilan) |
 | Régression visuelle : captures du code avant/après en 390 et 1280 px, bruit (dates, carrousels) retiré | (zones changées dans la PR, images avant/après dans le bilan ; l'agent vérifie ses effets de bord) |
 | Parcours utilisateur rejoués (ceux du projet + ceux que l'agent écrit dans `.github/app-improver-parcours.json`) | un parcours qui marchait casse, ou un parcours ajouté ne passe pas |
@@ -162,6 +164,13 @@ examples/        configuration d'exemple
 Si un contrôle bloque, l'agent a **une passe de réparation** pour corriger la cause dans ses propres
 commits, puis tout est remesuré. Il écrit aussi `.app-improver/bilan.html`, un bilan avant/après en mots
 simples à montrer à un client ([exemple](docs/exemple-bilan.html)).
+
+## Résultats au banc d'essai (v1.6, sécurité du code)
+
+Sonnet, 3 applis, 0,96 $ : **notes, 3 failles sur 3 corrigées** (XSS → textContent, eval → petit analyseur
+arithmétique qui donne les mêmes résultats, clé retirée avec rappel de la révoquer), les 2 fonctions toujours
+justes ; taches 25 → 0 défauts d'interface et sa faille innerHTML retirée ; crm 9/9 critères cachés ;
+0 régression.
 
 ## Sur une vraie appli (v1.5)
 

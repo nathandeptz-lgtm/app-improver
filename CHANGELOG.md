@@ -1,5 +1,20 @@
 # Historique des versions
 
+## 1.6.0 (11 déc. 2026), outils du marché et sécurité du code
+- **Semgrep** (analyse statique reconnue) : règles embarquées sans réseau (XSS par innerHTML et
+  dangerouslySetInnerHTML, eval, document.write, secrets et clés en dur, jetons en localStorage, appels
+  en http://) + paquets communautaires p/javascript, p/typescript, p/react, p/secrets quand le registre est
+  joignable (CI). **Knip** : fichiers, dépendances et exports inutilisés (CI).
+- Outil `code_scan` pour l'agent ; résultats dans le rapport, la PR et le bilan. Garde-fou : une PR qui
+  ajoute une alerte haute ou moyenne, ou un secret, est bloquée (l'existant est seulement signalé).
+- Appli de test « notes » : trois failles cachées (XSS stockée, eval, clé d'API en dur) et critères qui
+  vérifient aussi que les fonctions marchent encore.
+- Corrigé après la démo sur une 2e vraie appli : connexion annoncée réussie alors que l'appli restait sur la
+  page de connexion (preuve exigée maintenant : élément `success` ou sortie de la page + cookies), bilan
+  d'audit « 89 → 89 » (un audit montre l'état actuel), barre de navigation fixe vue comme un chevauchement,
+  bouton Imprimer et téléchargements vus comme des boutons morts, zone de dépôt de fichier (label) vue comme
+  injoignable au clavier.
+
 ## 1.5.0 (10 déc. 2026), fiable sur une vraie appli
 - Commande `init` : écrit `.app-improver.toml` tout seul (Next.js, Vite, Nuxt, SvelteKit, Astro, Angular,
   CRA, Flask, FastAPI, Django, statique ; npm/pnpm/yarn/bun), lance l'appli, trouve ses pages et sa page de
