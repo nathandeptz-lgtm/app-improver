@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 2.0.0 (11 déc. 2026)
+Regroupe les versions 1.1 à 1.6 : interface et fonctions, parcours utilisateur, régression visuelle,
+vérification de PR, `init`, sécurité du code (Semgrep, Knip) et exposition, relecture des PR. Le contrôle
+gratuit `guard` a été essayé de bout en bout : il bloque une PR qui ajoute une faille XSS.
+Banc complet Sonnet (14 tâches : amélioration, création d'écran, audit, vérification de PR) : 14/14
+critères atteints, 0 régression, ≈ 3,6 $.
+
 ## 1.6.0 (11 déc. 2026), outils du marché et sécurité du code
 - **Semgrep** (analyse statique reconnue) : règles embarquées sans réseau (XSS par innerHTML et
   dangerouslySetInnerHTML, eval, document.write, secrets et clés en dur, jetons en localStorage, appels

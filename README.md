@@ -8,6 +8,22 @@ relis avant de fusionner.
 Construit avec le [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk) (Python). Modèle par défaut :
 Claude Sonnet 5.5, avec une passe de secours sur Claude Opus 5.5.
 
+## Nouveau dans la 2.0
+
+La 1.0 mesurait et accélérait. La 2.0 teste l'appli comme un utilisateur, un testeur et un relecteur
+de sécurité, et vérifie qu'elle reste juste :
+
+- **Interface et fonctions** : défauts d'affichage en mobile et bureau, boutons sans effet, liens morts,
+  erreurs JavaScript, sans jamais rien écrire sur le serveur pendant l'exploration.
+- **Parcours utilisateur** écrits par l'agent, gardés dans le dépôt et rejoués à chaque PR.
+- **Régression visuelle** : captures avant/après sans bruit, zones changées encadrées.
+- **Vérification de PR humaines** (`verify`) : verdict de testeur, cas limites, failles ajoutées.
+- **Sécurité du code** avec des outils reconnus (Semgrep, Knip) et **exposition** du site public et du
+  build (.env, .git, cookies, secrets dans le JavaScript livré).
+- **`init`** : configuration écrite toute seule, connexion vérifiée sur une vraie appli.
+- Essayé sur deux vraies applis privées : des dizaines de fausses alertes retirées.
+
+
 ## Ce qu'il fait
 
 | Commande | Ce qui se passe |
@@ -165,6 +181,21 @@ examples/        configuration d'exemple
 Si un contrôle bloque, l'agent a **une passe de réparation** pour corriger la cause dans ses propres
 commits, puis tout est remesuré. Il écrit aussi `.app-improver/bilan.html`, un bilan avant/après en mots
 simples à montrer à un client ([exemple](docs/exemple-bilan.html)).
+
+## Résultats au banc d'essai (v2.0, banc complet)
+
+Sonnet, 14 tâches, ≈ 3,6 $ (0,26 $ par tâche), **14/14 critères atteints, 0 régression** :
+
+| Tâche | Résultat |
+|---|---|
+| notes (3 failles cachées) | 3/3 corrigées, fonctions intactes |
+| taches (26 défauts d'interface et de fonctions) | 25 → 0, parcours écrits et rejoués |
+| crm (React, 9 critères cachés) | 9/9 |
+| vitrine, boutique, recettes, espace, voyages | tous les scores Lighthouse à 100 ; SEO 16/13/13/8/41 problèmes → 0 ; INP recettes 256 → 40 ms, espace 440 → 24 ms, voyages 1 344 → 88 ms |
+| propre (rien à faire) | aucun changement inutile |
+| taches@build | écran de recherche conforme |
+| taches@audit | fonctions cassées et manquantes trouvées |
+| taches@verify, notes@verify, crm@verify | bons verdicts (bug caché, faille XSS ajoutée, PR correcte) |
 
 ## Résultats au banc d'essai (v1.6, sécurité du code)
 
