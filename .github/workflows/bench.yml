@@ -42,6 +42,8 @@ jobs:
         run: |
           pip install . pillow semgrep
           python -m playwright install --with-deps chromium
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz \
+            | tar xz -C /usr/local/bin gitleaks && gitleaks version || echo "Gitleaks indisponible, recherche intégrée utilisée"
       - name: Lancer le banc
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

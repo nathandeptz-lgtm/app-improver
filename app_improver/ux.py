@@ -173,7 +173,54 @@ def _url(base: str, page: str) -> str:
     return base.rstrip("/") + (page if page.startswith("/") else "/" + page)
 
 
-async def ui_audit(base_url: str, pages: list[str], widths=(390, 1280)) -> dict:
+# Contraste des textes (WCAG 1.4.3), calculé sur le fond réel (premier ancêtre opaque). Sert au mode
+# sombre : axe-core mesure le thème clair, ici on compare le thème sombre que le site propose lui-même.
+CONTRAST_JS = r"""
+() => {
+  const rgb = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null;
+    const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return {r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1}; };
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e);
+      if (s.backgroundImage !== 'none') return null; const c = rgb(s.backgroundColor); if (c && c.a > 0.9) return c; }
+    return rgb(getComputedStyle(document.documentElement).backgroundColor) || {r: 255, g: 255, b: 255, a: 1}; };
+  const out = []; let n = 0;
+  const pageBg = rgb(getComputedStyle(document.body).backgroundColor);
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const seen = new Set();
+  while (w.nextNode()) {
+    const t = w.currentNode, el = t.parentElement; const txt = t.textContent.trim();
+    if (!el || txt.length < 2 || seen.has(el)) continue; seen.add(el);
+    if (el.checkVisibility && !el.checkVisibility({opacityProperty: true, visibilityProperty: true})) continue;
+    const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
+    const s = getComputedStyle(el); const fg = rgb(s.color), bg = bgOf(el); if (!fg || !bg || fg.a < 0.5) continue;
+    n++;
+    const L1 = lum(fg), L2 = lum(bg); const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+    const size = parseFloat(s.fontSize), bold = parseInt(s.fontWeight) >= 700;
+    const need = (size >= 24 || (bold && size >= 18.66)) ? 3 : 4.5;
+    if (ratio < need) out.push(`« ${txt.slice(0, 40)} » ${ratio.toFixed(1)}:1`);
+  }
+  return {low: out.slice(0, 12), count: out.length, texts: n, bg: pageBg ? `${pageBg.r},${pageBg.g},${pageBg.b}` : ''};
+}
+"""
+
+
+async def dark_mode_check(pg) -> dict | None:
+    """Si le site change d'apparence en thème sombre, liste les textes devenus illisibles dans ce thème."""
+    try:
+        light = await pg.evaluate(CONTRAST_JS)
+        await pg.emulate_media(color_scheme="dark")
+        await pg.wait_for_timeout(150)
+        dark = await pg.evaluate(CONTRAST_JS)
+    finally:
+        await pg.emulate_media(color_scheme="light")
+    if light["bg"] == dark["bg"]:
+        return None  # pas de thème sombre proposé : rien à comparer
+    new = [x for x in dark["low"] if x.split(" » ")[0] not in {y.split(" » ")[0] for y in light["low"]}]
+    return {"low": new, "count": max(0, dark["count"] - light["count"])}
+
+
+async def ui_audit(base_url: str, pages: list[str], widths=(390, 768, 1280)) -> dict:
     from playwright.async_api import async_playwright
     res: dict = {}
     async with async_playwright() as p:
@@ -187,7 +234,12 @@ async def ui_audit(base_url: str, pages: list[str], widths=(390, 1280)) -> dict:
                     try:
                         await pg.goto(_url(base_url, page), wait_until="networkidle", timeout=45_000)
                         await pg.wait_for_timeout(300)
-                        res.setdefault(page, {})["mobile" if w < 600 else "bureau"] = await pg.evaluate(UI_JS, [w < 600, w])
+                        vp = "mobile" if w < 600 else "tablette" if w < 1000 else "bureau"
+                        res.setdefault(page, {})[vp] = await pg.evaluate(UI_JS, [w < 600, w])
+                        if vp == "mobile":
+                            dm = await dark_mode_check(pg)
+                            if dm and dm["low"]:
+                                res[page][vp]["dark_low_contrast"] = dm["low"]
                     except Exception as e:  # noqa: BLE001
                         res.setdefault(page, {})["erreur"] = str(e).splitlines()[0][:160]
                 await ctx.close()
@@ -346,6 +398,7 @@ def issues(a: dict | None) -> list[dict]:
                                       ("broken_images", "ui_broken_image", "haute", "image cassée"),
                                       ("distorted_images", "ui_distorted_image", "moyenne", "image déformée"),
                                       ("small_targets", "ui_small_target", "moyenne", "cible trop petite (< 24 px, WCAG 2.5.8)"),
+                                      ("dark_low_contrast", "ui_dark_contrast", "moyenne", "texte peu lisible en thème sombre (contraste < 4,5:1)"),
                                       ("small_text", "ui_small_text", "basse", "texte < 12 px sur mobile"),
                                       ("long_lines", "ui_long_lines", "basse", "lignes trop longues (> 90 caractères)")):
                 if u.get(k):

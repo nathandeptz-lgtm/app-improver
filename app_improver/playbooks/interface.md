@@ -32,3 +32,6 @@ qui se chevauchent ou coupés, images cassées ou déformées, cibles tactiles t
 rayons dispersés) et les fonctions cassées. Corrige ces constats avant tout goût personnel.
 Capture 390 px et 1280 px avant, note 3 problèmes concrets maximum par écran, corrige-les dans les
 composants partagés (pas page par page) quand c'est possible, capture après, compare.
+`ux_check` mesure aussi la tablette (768 px, là où les menus mi-repliés débordent) et, si le site propose
+un thème sombre (`prefers-color-scheme: dark`), les textes devenus illisibles dans ce thème : corrige les
+couleurs du thème sombre (variables CSS du thème), sans toucher au thème clair.

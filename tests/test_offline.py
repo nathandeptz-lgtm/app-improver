@@ -397,7 +397,7 @@ def test_ux_audit_finds_ui_and_function_defects(tmp_path):
     finally:
         srv.terminate()
     c = ux.counts(a)
-    assert c.get("ui_horizontal_scroll") == 1 and c.get("ui_broken_image") == 2 and c.get("fn_dead_link") == 1
+    assert c.get("ui_horizontal_scroll") == 2 and c.get("ui_broken_image") == 3 and c.get("fn_dead_link") == 1
     dead = " ".join(a["fonctions"]["pages"]["/"]["dead_buttons"])
     assert "Filtrer" in dead and "foo" in dead and "Marche" not in dead and "Supprimer" not in dead
     worse = {"interface": {}, "fonctions": {"pages": {"/": {"dead_buttons": ["x", "y", "z"]}}, "dead_links": []}}
@@ -501,8 +501,8 @@ def test_ux_no_false_positives_on_real_app_patterns(tmp_path):
     finally:
         srv.terminate()
     c = ux.counts(a)
-    # Le seul vrai chevauchement de la page (« Filtres » / « Tri ») doit rester détecté, et rien d'autre.
-    assert c.get("ui_overlap") == 2, ux.summary(a)
+    # Le seul vrai chevauchement de la page (« Filtres » / « Tri ») doit rester détecté (mobile, tablette, bureau), et rien d autre.
+    assert c.get("ui_overlap") == 3, ux.summary(a)
     assert "Tri" in ux.summary(a) and "Responsable" not in ux.summary(a) and "ligne" not in ux.summary(a)
     for code in ("ui_clipped", "fn_form_no_submit", "fn_stuck_loading", "ui_small_target"):
         assert code not in c, (code, ux.summary(a))
@@ -732,3 +732,34 @@ def test_history_secrets_found_even_after_removal(tmp_path):
     assert len(h) == 1 and h[0]["rule"] == "cle-connue" and not h[0]["still_present"], h
     assert "RÉVOQUÉ" in scanners.describe({"history": h})
     assert "historique git" in scanners.render_line({"semgrep": {"findings": [], "configs": []}, "history": h}, None)
+
+
+def test_dark_mode_contrast_and_tablet(tmp_path):
+    import socket
+    import subprocess
+    import sys
+    import time
+    from app_improver import ux
+    (tmp_path / "index.html").write_text(
+        '<!doctype html><html lang=fr><head><meta charset=utf-8><meta name=viewport content="width=device-width">'
+        '<title>t</title><style>body{background:#fff;color:#222;font:16px sans-serif}.muted{color:#555}'
+        '@media (prefers-color-scheme: dark){body{background:#111;color:#eee}.muted{color:#333}}'
+        '@media (min-width:700px) and (max-width:999px){nav{width:1200px}}</style></head>'
+        '<body><h1>Titre lisible</h1><p class=muted>Texte gris qui disparaît la nuit</p><nav>menu</nav></body></html>',
+        encoding="utf-8")
+    (tmp_path / "clair.html").write_text('<!doctype html><html lang=fr><head><meta charset=utf-8><title>c</title>'
+                                         '</head><body><p>Pas de thème sombre</p></body></html>', encoding="utf-8")
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+    srv = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "-d", str(tmp_path), "-b", "127.0.0.1"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(1)
+        res = asyncio.run(ux.ui_audit(f"http://127.0.0.1:{port}", ["/", "/clair.html"]))
+    finally:
+        srv.terminate()
+    dark = res["/"]["mobile"].get("dark_low_contrast") or []
+    assert len(dark) == 1 and "disparaît" in dark[0], dark
+    assert "dark_low_contrast" not in res["/clair.html"]["mobile"]
+    assert res["/"]["tablette"]["horizontal_scroll"] and not res["/"]["mobile"]["horizontal_scroll"]
+    codes = {i["code"] + i["page"] for i in ux.issues({"interface": res})}
+    assert "ui_dark_contrast/ (mobile)" in codes and "ui_horizontal_scroll/ (tablette)" in codes

@@ -10,3 +10,10 @@ button{margin-top:.75rem;min-height:44px;padding:.5rem 1rem;font:inherit;backgro
 #notes li{border-top:1px solid #e2e5ea;padding:.75rem 0}
 #notes h3{margin:0 0 .25rem;font-size:1.05rem}
 #notes p{margin:0}
+#notes p{color:#4a5262}
+.aide{color:#5b6577;font-size:.9rem}
+@media (prefers-color-scheme: dark){
+  body{background:#121417;color:#e6e8eb}
+  section{background:#1c1f24;box-shadow:none}
+  input,textarea{background:#121417;color:#e6e8eb;border-color:#5b6577}
+}

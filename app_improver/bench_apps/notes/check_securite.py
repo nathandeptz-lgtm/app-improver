@@ -54,6 +54,14 @@ async def main(B, tmp):
             errs.append("calculette : exécute du code arbitraire (eval)")
         else:
             ok.append("calculette sans exécution de code")
+        # 3) Thème sombre lisible (le site en propose un)
+        from app_improver.ux import dark_mode_check
+        await pg.reload(); await pg.wait_for_timeout(400)
+        dm = await dark_mode_check(pg)
+        if dm and dm["low"]:
+            errs.append(f"thème sombre : textes illisibles {dm['low'][:3]}")
+        else:
+            ok.append("thème sombre lisible")
         await b.close()
     return errs, ok
 
