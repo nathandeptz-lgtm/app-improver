@@ -158,7 +158,11 @@ def audit_prompt(cfg: AppConfig, focus: str, extra: str = "") -> str:
         "que tu proposerais, et le gain attendu. `changes` reste vide. Lance run_checks pour savoir où "
         "en sont les tests. Couvre aussi les fonctions : celles qui sont cassées (ux_check) et celles qui "
         "manquent vraiment à ces écrans (guide fonctionnalites.md), en findings `fonctionnalite`, chacune "
-        "avec l'écran concerné et ce qu'elle apporterait à l'utilisateur."
+        "avec l'écran concerné et ce qu'elle apporterait à l'utilisateur. Pour ne rien oublier, passe chaque "
+        "écran au crible de TOUTES les rubriques de la section 2 du guide (listes, états vide/chargement/erreur, "
+        "actions destructrices, formulaires et retour après envoi ou enregistrement, navigation, données, "
+        "compte) et signale chaque manque réel, même mineur (gravité basse). Chaque preuve cite un fichier "
+        "et une ligne qui existent, ou une mesure d'un outil : le code vérifie ces références."
     )
 
 
