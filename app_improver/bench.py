@@ -150,6 +150,10 @@ async def run_bench(models: list[str], apps: list[str], effort: str, out: Path, 
                         jb, ja = res.journeys_before or [], res.journeys_after or []
                         print(f"  PARCOURS {sum(r['ok'] for r in jb)}/{len(jb)} → {sum(r['ok'] for r in ja)}/{len(ja)} : "
                               + "; ".join(f"{r['name']} {'OK' if r['ok'] else 'ÉCHEC ' + r['error'][:120]}" for r in ja))
+                    if res.factcheck:
+                        fc = res.factcheck
+                        print(f"  FAITS {len(fc['claims_ok'])}/{len(fc['claims_ok']) + len(fc['claims_bad'])} chiffres confirmés, "
+                              f"{len(fc['refs_bad'])} référence(s) fausse(s) : " + "; ".join((fc["claims_bad"] + fc["refs_bad"])[:4]))
                     if res.visual_diff:
                         print("  VISUEL " + "; ".join(f"{k} {v['share'] * 100:.1f} % ({len(v['zones'])} zone(s))"
                                                       for k, v in res.visual_diff.items()))

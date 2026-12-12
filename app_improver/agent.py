@@ -99,6 +99,7 @@ class RunResult:
     slow_after: dict | None = None
     ux_before: dict | None = None
     ux_after: dict | None = None
+    factcheck: dict | None = None
     journeys_before: list | None = None
     journeys_after: list | None = None
     visual_diff: dict | None = None
@@ -376,6 +377,9 @@ def render_pr_body(r: RunResult, mode: str) -> str:
         lines.append("## Données terrain (CrUX, p75 28 jours)\n")
         lines.append(", ".join(f"{k} = {v}" for k, v in r.field_data.items() if k != "scope"))
         lines.append("\n_Le gain réel se confirmera sur le terrain dans les 28 jours suivant la mise en ligne._\n")
+    from .factcheck import render as factcheck_render
+    if factcheck_render(r.factcheck):
+        lines.append(factcheck_render(r.factcheck))
     if r.commits:
         lines.append("## Changements (un commit chacun, retirables séparément)\n")
         lines += [f"- `{c['sha']}` **{c['message']}** : {c['impact']}" for c in r.commits]
@@ -728,6 +732,21 @@ async def run_agent(
                     f.writelines(f"- {x}\n" for x in report["lessons"])
                 git(repo, "add", str(memory_path))
                 git(repo, "commit", "-m", "Mémoire d'App Improver : leçons de cette passe")
+        # 5. Vérification des affirmations : chiffres confrontés à la contre-mesure, fichiers et lignes cités
+        # confrontés au dépôt. Si le rapport se trompe, l'agent le corrige (rapport seulement), puis on revérifie.
+        from .factcheck import factcheck as _factcheck, repair_note
+        fc = _factcheck(repo, report, final, state.get("commits", []), start_sha)
+        if (fc["claims_bad"] or fc["refs_bad"]) and cfg.repair_round and report:
+            print(f"[app-improver] {len(fc['claims_bad']) + len(fc['refs_bad'])} affirmation(s) non confirmée(s) : correction du rapport.")
+            fixed, fix_cost, _ = await _agent_round(repair_note(fc), options, verbose, 5)
+            cost += fix_cost or 0.0
+            for k in ("summary", "findings", "changes"):
+                if fixed.get(k):
+                    report[k] = fixed[k]
+            if git(repo, "status", "--porcelain"):
+                git(repo, "reset", "--hard", "HEAD")
+            fc = _factcheck(repo, report, final, state.get("commits", []), start_sha)
+        state["factcheck"] = fc
     finally:
         runner.stop()
 
@@ -737,7 +756,7 @@ async def run_agent(
         visual=state.get("visual", {}), axe=state.get("axe", {}), field_data=field_data, cost_usd=cost,
         bundle_before=bundle_before, bundle_after=bundle_after, seo_before=seo_before, seo_after=seo_after, inp_before=inp_before, inp_after=inp_after,
         security_before=sec_before, security_after=sec_after, slow_before=slow_before, slow_after=slow_after,
-        ux_before=ux_before, ux_after=ux_after, journeys_before=jr_before, journeys_after=jr_after, visual_diff=visual_diff,
+        ux_before=ux_before, ux_after=ux_after, factcheck=state.get("factcheck"), journeys_before=jr_before, journeys_after=jr_after, visual_diff=visual_diff,
         duration_s=round(_time.time() - t0, 1),
         start_sha=start_sha, target_missing=missing if goal else None, rounds=rounds, models_used=models_used,
         spec=(out_dir / "spec.md").read_text(encoding="utf-8")[:6000] if (mode == "build" and (out_dir / "spec.md").exists()) else "",

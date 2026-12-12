@@ -824,3 +824,33 @@ def test_silent_api_failure_and_404(tmp_path):
     assert "404" in (f["not_found"] or "")
     codes = ux.counts({"fonctions": f})
     assert codes.get("fn_silent_api_failure") == 1 and codes.get("fn_no_404") == 1
+
+
+def test_factcheck_claims_refs_and_files(tmp_path):
+    import subprocess
+    from app_improver import factcheck as fcm
+    final = {"/": {"scores": {"performance": 96, "accessibility": 100},
+                   "metrics": {"LCP": "2.4 s"}, "numeric": {"LCP": 2410.0, "TBT": 30.0, "CLS": 0.01}}}
+    ok, bad = fcm.check_claims(["LCP 4,1 s → 2,3 s ; performance 72 → 95", "TBT 400 ms → 40 ms",
+                                "LCP 3,9 → 1,2 s", "CLS 0,25 → 0,02", "ux_check 3 → 0"], final)
+    assert len(ok) == 4 and len(bad) == 1 and "1,2 s" in bad[0] and "2.4 s" in bad[0], (ok, bad)
+    g = ["git", "-c", "user.name=a", "-c", "user.email=a@b"]
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "Card.tsx").write_text("a\nb\nc\n", encoding="utf-8")
+    (tmp_path / "vieux.js").write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(g + ["add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run(g + ["commit", "-qm", "1"], cwd=tmp_path, check=True)
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, capture_output=True, text=True).stdout.strip()
+    (tmp_path / "vieux.js").unlink()
+    (tmp_path / "src" / "Card.tsx").write_text("a\nb\nc\nd\n", encoding="utf-8")
+    subprocess.run(g + ["commit", "-qam", "2"], cwd=tmp_path, check=True)
+    report = {"summary": "", "findings": [
+        {"evidence": "src/Card.tsx:4 et Card.tsx:2", "problem": "vieux.js:1 supprimé", "fix": "voir https://web.dev/x.js"},
+        {"evidence": "src/Absent.tsx:3", "problem": "", "fix": "Card.tsx:99"}],
+        "changes": [{"files": ["src/Card.tsx"], "impact": ""}, {"files": ["style.css"], "impact": ""}]}
+    fc = fcm.factcheck(tmp_path, report, final, [], sha)
+    assert sorted(fc["refs_bad"]) == sorted(["fichier cité introuvable : src/Absent.tsx",
+                                             "ligne citée au-delà de la fin du fichier : Card.tsx:99 (4 lignes)",
+                                             "fichier annoncé comme modifié mais absent du diff : style.css"]), fc["refs_bad"]
+    assert "⚠️" in fcm.render(fc) and "style.css" in fcm.repair_note(fc)

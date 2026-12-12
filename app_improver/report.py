@@ -63,6 +63,19 @@ def _done_or_plan(r, mode: str, done: str) -> str:
     return "".join(out)
 
 
+def _facts(r) -> str:
+    fc = getattr(r, "factcheck", None)
+    if not fc:
+        return ""
+    n_ok, n_bad = len(fc["claims_ok"]), len(fc["claims_bad"]) + len(fc["refs_bad"])
+    if not n_ok and not n_bad:
+        return ""
+    if not n_bad:
+        return f"<p>🔎 Chiffres annoncés vérifiés par une mesure indépendante : {n_ok} sur {n_ok}.</p>"
+    return (f"<p>🔎 {n_bad} affirmation(s) non confirmée(s) par la mesure indépendante : "
+            + "; ".join(html.escape(x) for x in (fc["claims_bad"] + fc["refs_bad"])[:4]) + "</p>")
+
+
 def render(r, app_name: str, mode: str) -> str:
     e = html.escape
     rows, bullets = [], []
@@ -152,7 +165,7 @@ table{{border-collapse:collapse;width:100%;font-size:.95rem}} th,td{{text-align:
 <h1>{'Audit' if mode in ('audit', 'verify') else "Bilan d'amélioration"} : {e(app_name)}</h1>
 <p class="sub">{dt.date.today().strftime('%d/%m/%Y')} · {'état actuel, mesures indépendantes sur mobile' if mode in ('audit', 'verify') else 'mesures indépendantes avant et après les changements, sur mobile'}</p>
 <div class="box"><b>En bref</b><ul>{''.join(f'<li>{b}</li>' for b in bullets) or '<li>Pas de mesure comparable.</li>'}</ul>
-<p>{'✅ Toutes les vérifications automatiques passent.' if ok and not r.regressions else '⚠️ Certaines vérifications demandent une relecture (voir plus bas).'}</p></div>
+{_facts(r)}<p>{'✅ Toutes les vérifications automatiques passent.' if ok and not r.regressions else '⚠️ Certaines vérifications demandent une relecture (voir plus bas).'}</p></div>
 <h2>Page par page</h2>
 <table><tr><th>Page</th><th>Vitesse /100</th><th>Affichage principal</th><th>Accessibilité /100</th><th>Référencement /100</th></tr>{''.join(rows)}</table>
 {clicks}
