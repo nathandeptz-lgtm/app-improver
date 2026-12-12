@@ -62,7 +62,7 @@ défauts connus, et la réponse d'App Improver :
 | Les agents de code ajoutent des failles (XSS, `eval`, clés en dur) sans le voir. | Les outils reconnus du marché **Semgrep** et **Knip** tournent avant et après : l'agent corrige l'existant, et une PR qui ajoute une faille ou un secret est bloquée. |
 | Coût qui dérape. | Plafond `max_budget_usd` et `max_turns` par passe. |
 
-La version 0.4 s'appuie sur une étude de **1 000 agents open source** (catalogue en tableur
+La version 2.4 s'appuie sur une étude de **21 037 dépôts d'agents** (tableur `catalogue-agents-21k.xlsx` : 25 capacités, ce qu'App Improver couvre, ce qui a été ajouté : résilience quand l'API tombe, page 404, goût visuel, états oubliés). La version 0.4 s'appuyait sur une étude de **1 000 agents open source** (catalogue en tableur
 `catalogue-agents.xlsx`) : guides experts perf / interface / accessibilité / SEO, profil de design
 pour rester dans le style du produit, objectif chiffré en plusieurs passes, mémoire relue dans les
 PR, parcours utilisateurs à préserver, preuves rejouables. La version 0.3 avait ajouté 13 fonctions reprises des meilleurs agents existants (Aider, SWE-agent,
@@ -168,7 +168,7 @@ examples/        configuration d'exemple
 | SEO technique (titres, canonical, hreflang croisé, sitemap, robots.txt et moteurs de réponse IA, données structurées, contenu sans JavaScript) | un problème important apparaît |
 | Réactivité des clics et saisies (processeur ×4), avec la fonction en cause | une interaction ralentit (+20 % et +50 ms) ou ne marche plus |
 | Interface en mobile, tablette et bureau, et thème sombre (textes illisibles) : défilement horizontal, textes qui se chevauchent ou coupés, images cassées ou déformées, cibles tactiles < 24 px, design dispersé | un défaut d'affichage apparaît |
-| Fonctions : formulaires (type de champ, saisie automatique), boutons sans effet ou qui plantent, liens morts, erreurs JavaScript, requêtes en échec, chargements bloqués | une fonction qui marchait casse |
+| Fonctions : API en panne simulée (la page doit le dire), page 404, formulaires (type de champ, saisie automatique), boutons sans effet ou qui plantent, liens morts, erreurs JavaScript, requêtes en échec, chargements bloqués | une fonction qui marchait casse |
 | Accessibilité : axe-core WCAG 2.2 + parcours réel au clavier | (rapporté et donné à l'agent) |
 | Failles connues des dépendances, en-têtes de sécurité | une faille critique ou haute est ajoutée |
 | Code analysé par **Semgrep** (XSS, `eval`, secrets et clés en dur, jetons en localStorage ; + règles communautaires p/javascript, p/react, p/secrets en CI) et **Knip** (fichiers, dépendances et exports inutilisés) | une nouvelle alerte haute ou moyenne, ou un secret, apparaît |

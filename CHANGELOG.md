@@ -1,5 +1,15 @@
 # Historique des versions
 
+## 2.4.0 (12 déc. 2026), étude de 21 037 agents
+- Étude de 21 037 dépôts d'agents (recherche GitHub, classés en 25 capacités ; tableur
+  `catalogue-agents-21k.xlsx`). Manques retenus et ajoutés :
+- **Résilience** : chaque page est rechargée avec son API en panne simulée (réponses 503) ; une page
+  muette, bloquée sur « Chargement… » ou qui affiche « undefined » est signalée et corrigée.
+- **Page 404** : une adresse inconnue doit dire « introuvable » et offrir un lien de retour.
+- Guide **anti-interface générique d'IA** (direction artistique du produit, hiérarchie, vrai contenu) et
+  **états oubliés** (chargement, vide, erreur avec « Réessayer », rempli).
+- Banc Sonnet : taches 33 → 0, crm 4 → 0 (9/9), notes 5 → 0 (5/5), recettes tout à 100 ; 0 régression, 1,14 $.
+
 ## 2.3.0 (11 déc. 2026), formulaires
 - Champs au mauvais type (e-mail ou téléphone en `text` : mauvais clavier sur mobile, pas de vérification)
   et saisie automatique absente (`autocomplete`, WCAG 1.3.5) repérés sans IA ; guide « Formulaires ».
