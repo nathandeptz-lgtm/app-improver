@@ -35,3 +35,20 @@ composants partagés (pas page par page) quand c'est possible, capture après, c
 `ux_check` mesure aussi la tablette (768 px, là où les menus mi-repliés débordent) et, si le site propose
 un thème sombre (`prefers-color-scheme: dark`), les textes devenus illisibles dans ce thème : corrige les
 couleurs du thème sombre (variables CSS du thème), sans toucher au thème clair.
+
+## Éviter l'interface « générique d'IA »
+Les agents de création les plus suivis (2026) insistent sur la direction artistique : une page refaite
+par une IA se reconnaît (dégradé violet, cartes identiques à coins très ronds, emojis en guise d'icônes,
+textes creux « Boostez votre productivité », tout centré). Pour rester dans le produit :
+- pars du **profil de design** (design_profile) et des écrans existants : mêmes couleurs, polices,
+  rayons, espacements ; une seule couleur d'action ;
+- hiérarchie nette : un titre, une action principale par écran, le reste en retrait ;
+- contenu réel ou plausible du métier (jamais « Lorem ipsum » ni promesses vagues) ;
+- icônes de la bibliothèque du projet, pas d'emojis ; alignement à gauche pour le texte courant ;
+- vérifie le rendu dans le navigateur (captures 390, 768 et 1280 px) avant de conclure.
+
+## États qu'on oublie
+Chaque écran qui charge des données a quatre états : chargement (squelette court), vide (message et
+action), erreur (message clair et bouton « Réessayer », jamais un écran blanc ni « undefined ») et rempli.
+`ux_check` simule une API en panne : une page muette ou bloquée sur « Chargement… » est un défaut.
+Une adresse inconnue doit afficher une vraie page 404 avec un lien vers l'accueil.

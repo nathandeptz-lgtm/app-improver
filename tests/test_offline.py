@@ -790,3 +790,37 @@ def test_form_fields_type_and_autocomplete():
     a = {"fonctions": {"pages": {"/": {"field_types": r["type"], "field_autocomplete": r["autocomplete"]}}}}
     assert set(ux.counts(a)) == {"fn_field_type", "fn_autocomplete"}
     assert ux.ux_gate({"fonctions": {"pages": {"/": {}}}}, a) == [ux.ux_gate({"fonctions": {"pages": {"/": {}}}}, a)[0]]
+
+
+def test_silent_api_failure_and_404(tmp_path):
+    import http.server
+    import threading
+    from app_improver import ux
+    pages = {
+        "/": '<html lang=fr><body><h1>Accueil</h1><a href="/muet">m</a><p id=x>Chargement…</p><script>fetch("/api/d").then(r=>r.json()).then(d=>{x.textContent=d.v})</script></body></html>',
+        "/bavard": '<html lang=fr><body><h1>B</h1><p id=x></p><script>fetch("/api/d").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{x.textContent=d.v}).catch(()=>{x.textContent="Impossible de charger les données, réessayez."})</script></body></html>',
+    }
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            if self.path == "/api/d":
+                body, ct, st = '{"v":"Données prêtes"}', "application/json", 200
+            else:
+                body, ct, st = pages.get(self.path, pages["/"]), "text/html", 200  # appli monopage : tout → accueil
+            self.send_response(st); self.send_header("Content-Type", ct); self.end_headers()
+            self.wfile.write(body.encode())
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        f = asyncio.run(ux.functional_audit(f"http://127.0.0.1:{srv.server_port}", ["/", "/bavard"], max_buttons=0, max_links=0))
+    finally:
+        srv.shutdown()
+    assert "chargement sans fin" in (f["pages"]["/"]["api_failure"] or "") or "rien ne" in (f["pages"]["/"]["api_failure"] or ""), f["pages"]["/"]
+    assert f["pages"]["/bavard"]["api_failure"] is None
+    assert "404" in (f["not_found"] or "")
+    codes = ux.counts({"fonctions": f})
+    assert codes.get("fn_silent_api_failure") == 1 and codes.get("fn_no_404") == 1

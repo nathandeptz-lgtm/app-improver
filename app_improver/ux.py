@@ -336,6 +336,70 @@ FORM_JS = r"""
 """
 
 
+# Résilience (idée des agents de « chaos testing ») : l'API répond en erreur, la page le dit-elle ?
+ERR_RE = re.compile(r"erreur|impossible|indisponible|réessa|reessa|échec|echec|hors ligne|problème|souci|"
+                    r"error|unavailable|failed|try again|retry|oops|went wrong", re.I)
+TRACKERS = re.compile(r"google-analytics|googletagmanager|plausible|segment|sentry|hotjar|posthog|clarity\.ms|doubleclick")
+
+
+async def _api_failure(ctx, url: str, normal_text: str) -> str | None:
+    """Recharge la page avec toutes ses requêtes fetch/XHR en 503 ; renvoie un problème si l'échec reste muet."""
+    pg = await ctx.new_page()
+    errors: list[str] = []
+    pg.on("pageerror", lambda e: errors.append(str(e).splitlines()[0][:100]))
+
+    async def fail(route):
+        r = route.request
+        if r.resource_type in ("fetch", "xhr") and not TRACKERS.search(r.url):
+            await route.fulfill(status=503, content_type="application/json", body='{"error":"service indisponible"}')
+        else:
+            await route.continue_()
+    try:
+        await pg.route("**/*", fail)
+        await pg.goto(url, wait_until="domcontentloaded", timeout=30_000)
+        await pg.wait_for_timeout(3_500)
+        text = await pg.inner_text("body")
+        info = await pg.evaluate(FUNC_JS)
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        await pg.close()
+    said = any(m.group(0).lower() not in normal_text.lower() for m in ERR_RE.finditer(text))
+    if said:
+        return None
+    why = "chargement sans fin" if info["busy"] else "rien ne le signale à l'utilisateur"
+    return f"quand l'API répond en erreur, {why}" + (f" (erreur JavaScript : {errors[0]})" if errors else "")
+
+
+async def _not_found(ctx, base_url: str) -> str | None:
+    """Une adresse qui n'existe pas doit donner une vraie page 404 utile (Front-End Checklist)."""
+    pg = await ctx.new_page()
+    try:
+        home = await pg.goto(_url(base_url, "/"), wait_until="domcontentloaded", timeout=30_000)
+        await pg.wait_for_timeout(800)
+        home_text = (await pg.inner_text("body")).strip()
+        r = await pg.goto(_url(base_url, "/cette-page-n-existe-pas-aiu"), wait_until="domcontentloaded", timeout=30_000)
+        await pg.wait_for_timeout(800)
+        text = (await pg.inner_text("body")).strip()
+        links = await pg.locator("a[href]").count()
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        await pg.close()
+    if not home or home.status >= 400:
+        return None
+    status = r.status if r else 0
+    if text == home_text or (status == 200 and not re.search(r"404|introuvable|n'existe|not found|existe pas", text, re.I)):
+        return "une adresse qui n'existe pas affiche une autre page sans dire « introuvable » (pas de page 404)"
+    if status != 404 and not re.search(r"404|introuvable|n'existe|not found|existe pas", text, re.I):
+        return None
+    if re.search(r"Error response|Error code: 404|Cannot GET|^404 Not Found\s*(nginx)?$", text, re.I):
+        return None  # page par défaut du serveur de développement : l'hébergeur en sert souvent une autre
+    if len(text.split()) < 4 or links == 0:
+        return "la page 404 est vide ou n'offre aucun lien pour repartir (accueil, recherche)"
+    return None
+
+
 async def functional_audit(base_url: str, pages: list[str], max_buttons: int = 12, max_links: int = 60) -> dict:
     from playwright.async_api import async_playwright
     host = urlparse(base_url).netloc
@@ -348,7 +412,9 @@ async def functional_audit(base_url: str, pages: list[str], max_buttons: int = 1
             for page in pages:
                 url = _url(base_url, page)
                 pg = await ctx.new_page()
-                errs, failed = [], []
+                errs, failed, api_calls = [], [], []
+                pg.on("request", lambda r, api_calls=api_calls: api_calls.append(r.url)
+                      if r.resource_type in ("fetch", "xhr") and not TRACKERS.search(r.url) else None)
                 pg.on("pageerror", lambda e, errs=errs: errs.append(str(e).splitlines()[0][:140]))
                 pg.on("console", lambda m, errs=errs: errs.append("console : " + m.text[:140])
                       if m.type == "error" and not m.text.startswith("Failed to load resource") else None)
@@ -361,6 +427,7 @@ async def functional_audit(base_url: str, pages: list[str], max_buttons: int = 1
                     await pg.wait_for_timeout(2_500)
                     info = await pg.evaluate(FUNC_JS)
                     info["fields"] = await pg.evaluate(FORM_JS)
+                    normal_text = await pg.inner_text("body")
                 except Exception as e:  # noqa: BLE001
                     res["pages"][page] = {"erreur": str(e).splitlines()[0][:160]}
                     await pg.close()
@@ -386,10 +453,19 @@ async def functional_audit(base_url: str, pages: list[str], max_buttons: int = 1
                     "field_types": info["fields"]["type"],
                     "field_autocomplete": info["fields"]["autocomplete"],
                     "buttons_tested": min(len(info["buttons"]), max_buttons),
+                    "api_failure": await _api_failure(ctx, url, normal_text) if api_calls else None,
                 }
         finally:
             await ctx.close()
             await browser.close()
+    try:
+        async with async_playwright() as p:
+            browser = await _launch(p)
+            ctx = await browser.new_context(**auth.context_options())
+            res["not_found"] = await _not_found(ctx, base_url)
+            await browser.close()
+    except Exception:  # noqa: BLE001
+        res["not_found"] = None
     # Liens internes morts (une requête par lien, cookie de session compris)
     def status(link: str) -> str | None:
         import urllib.error
@@ -450,6 +526,8 @@ def issues(a: dict | None) -> list[dict]:
             if over and vp == "bureau":
                 add("ui_inconsistent", page, "basse", "système de design dispersé : " + ", ".join(over))
     f = a.get("fonctions") or {}
+    if f.get("not_found"):
+        add("fn_no_404", "/", "basse", f["not_found"])
     for page, r in (f.get("pages") or {}).items():
         if "erreur" in r:
             add("fn_page_error", page, "haute", f"la page ne se charge pas : {r['erreur']}")
@@ -462,6 +540,8 @@ def issues(a: dict | None) -> list[dict]:
             add("fn_dead_button", page, "haute", e)
         if r.get("stuck_loading"):
             add("fn_stuck_loading", page, "haute", "un indicateur de chargement reste affiché après 2,5 s de calme réseau")
+        if r.get("api_failure"):
+            add("fn_silent_api_failure", page, "moyenne", r["api_failure"])
         for x in r.get("field_types", []):
             add("fn_field_type", page, "moyenne", f"champ au mauvais type (mauvais clavier sur mobile, pas de vérification) : {x}")
         if r.get("field_autocomplete"):
@@ -496,7 +576,7 @@ def ux_gate(before: dict | None, after: dict | None) -> list[str]:
     b, a = counts(before), counts(after)
     regs = []
     for code, n in a.items():
-        if code in ("ui_inconsistent", "ui_long_lines", "ui_small_text", "fn_autocomplete"):
+        if code in ("ui_inconsistent", "ui_long_lines", "ui_small_text", "fn_autocomplete", "fn_no_404"):
             continue  # signalés, pas bloquants : affaire de goût et de contexte
         if n > b.get(code, 0):
             ex = next(i["detail"] for i in reversed(issues(after)) if i["code"] == code)
