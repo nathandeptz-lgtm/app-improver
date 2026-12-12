@@ -734,15 +734,13 @@ async def run_agent(
                 git(repo, "commit", "-m", "Mémoire d'App Improver : leçons de cette passe")
         # 5. Vérification des affirmations : chiffres confrontés à la contre-mesure, fichiers et lignes cités
         # confrontés au dépôt. Si le rapport se trompe, l'agent le corrige (rapport seulement), puis on revérifie.
-        from .factcheck import factcheck as _factcheck, repair_note
+        from .factcheck import accept_fix, factcheck as _factcheck, repair_note
         fc = _factcheck(repo, report, final, state.get("commits", []), start_sha)
         if (fc["claims_bad"] or fc["refs_bad"]) and cfg.repair_round and report:
             print(f"[app-improver] {len(fc['claims_bad']) + len(fc['refs_bad'])} affirmation(s) non confirmée(s) : correction du rapport.")
             fixed, fix_cost, _ = await _agent_round(repair_note(fc), options, verbose, 5)
             cost += fix_cost or 0.0
-            for k in ("summary", "findings", "changes"):
-                if fixed.get(k):
-                    report[k] = fixed[k]
+            report.update(accept_fix(report, fixed))
             if git(repo, "status", "--porcelain"):
                 git(repo, "reset", "--hard", "HEAD")
             fc = _factcheck(repo, report, final, state.get("commits", []), start_sha)

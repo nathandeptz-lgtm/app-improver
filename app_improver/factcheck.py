@@ -93,10 +93,24 @@ def _exists(repo: Path, path: str, sha: str) -> int | None:
     return None
 
 
+def _referenced(repo: Path, path: str) -> bool:
+    """Le code de l'appli mentionne-t-il ce chemin ? Citer un fichier absent que le code appelle, c'est
+    décrire le bug (lien mort, requête en 404), pas inventer une référence."""
+    name = path.rsplit("/", 1)[-1]
+    r = subprocess.run(["git", "grep", "-l", "-F", name], cwd=repo, capture_output=True, text=True)
+    return bool(r.stdout.strip())
+
+
 def _resolve(repo: Path, path: str) -> str | None:
-    """Accepte un chemin partiel (« Card.tsx ») s'il désigne un seul fichier suivi par git."""
+    """Accepte un chemin partiel (« Card.tsx ») s'il désigne un seul fichier suivi par git, ou un fichier
+    produit par la mesure (rapports Lighthouse, captures dans .app-improver)."""
     if (repo / path).exists():
         return path
+    out = repo / ".app-improver"
+    if out.is_dir():
+        hit = next((p for p in out.rglob(path.rsplit("/", 1)[-1])), None)
+        if hit:
+            return str(hit.relative_to(repo))
     r = subprocess.run(["git", "ls-files", f"*{path}"], cwd=repo, capture_output=True, text=True)
     hits = [h for h in r.stdout.splitlines() if h.endswith("/" + path) or h == path]
     return hits[0] if len(hits) == 1 else None
@@ -114,6 +128,8 @@ def check_refs(repo: Path, report: dict, start_sha: str = "") -> list[str]:
                 seen.add((path, line))
                 real = _resolve(repo, path)
                 n = _exists(repo, real, start_sha) if real else None
+                if n is None and real is None and _referenced(repo, path):
+                    continue
                 if n is None and not (start_sha and subprocess.run(["git", "cat-file", "-e", f"{start_sha}:{path}"],
                                                                      cwd=repo, capture_output=True).returncode == 0):
                     bad.append(f"fichier cité introuvable : {path}")
@@ -165,4 +181,17 @@ def repair_note(fc: dict) -> str:
     return ("Ton rapport contient des affirmations que le code n'a pas pu confirmer :\n"
             + "\n".join(f"- {i}" for i in items[:10])
             + "\nCorrige le rapport (StructuredOutput) : reprends les chiffres de la contre-mesure, cite des "
-            "fichiers et lignes qui existent, ne liste que les fichiers réellement modifiés. Ne change pas le code.")
+            "fichiers et lignes qui existent, ne liste que les fichiers réellement modifiés. Renvoie le rapport "
+            "COMPLET : garde tous les autres constats, changements et suites tels quels, ne retire aucun constat "
+            "(corrige seulement sa preuve). Ne change pas le code.")
+
+
+def accept_fix(original: dict, fixed: dict) -> dict:
+    """Prend le rapport corrigé seulement s'il ne perd pas de contenu (un constat ne disparaît pas)."""
+    out = dict(original)
+    for k in ("findings", "changes"):
+        if fixed.get(k) and len(fixed[k]) >= len(original.get(k, [])):
+            out[k] = fixed[k]
+    if fixed.get("summary") and len(fixed["summary"]) >= 0.6 * len(original.get("summary", "")):
+        out["summary"] = fixed["summary"]
+    return out

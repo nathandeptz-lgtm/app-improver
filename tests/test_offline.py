@@ -854,3 +854,22 @@ def test_factcheck_claims_refs_and_files(tmp_path):
                                              "ligne citée au-delà de la fin du fichier : Card.tsx:99 (4 lignes)",
                                              "fichier annoncé comme modifié mais absent du diff : style.css"]), fc["refs_bad"]
     assert "⚠️" in fcm.render(fc) and "style.css" in fcm.repair_note(fc)
+
+
+def test_factcheck_missing_file_that_is_the_bug_and_fix_never_loses_findings(tmp_path):
+    import subprocess
+    from app_improver import factcheck as fcm
+    g = ["git", "-c", "user.name=a", "-c", "user.email=a@b"]
+    (tmp_path / "app.js").write_text('fetch("api/stats.json")\n', encoding="utf-8")
+    (tmp_path / ".app-improver" / "lighthouse").mkdir(parents=True)
+    (tmp_path / ".app-improver" / "lighthouse" / "lhr-mobile-1.json").write_text("{}", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(g + ["add", "app.js"], cwd=tmp_path, check=True)
+    subprocess.run(g + ["commit", "-qm", "1"], cwd=tmp_path, check=True)
+    rep = {"findings": [{"evidence": "app.js:1 appelle api/stats.json qui n'existe pas ; lhr-mobile-1.json",
+                         "problem": "", "fix": ""}, {"evidence": "invente.js:3", "problem": "", "fix": ""}]}
+    assert fcm.check_refs(tmp_path, rep) == ["fichier cité introuvable : invente.js"]
+    shorter = {"findings": [rep["findings"][0]], "summary": "x"}
+    assert fcm.accept_fix(rep, shorter)["findings"] == rep["findings"]
+    fixed = {"findings": [rep["findings"][0], {"evidence": "app.js:1", "problem": "", "fix": ""}]}
+    assert fcm.accept_fix(rep, fixed)["findings"][1]["evidence"] == "app.js:1"
