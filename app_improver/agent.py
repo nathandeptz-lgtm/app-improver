@@ -721,6 +721,11 @@ async def run_agent(
                     visual_diff = visual_compare(vis_dir, cfg.pages)
                 except Exception as e:  # noqa: BLE001
                     print(f"[app-improver] Comparaison visuelle impossible : {e}")
+            # 3 ter. Les parcours deviennent de vrais tests Playwright du projet (s'il utilise @playwright/test).
+            from .journeys import SPEC, export as export_tests
+            if mode in ("improve", "build") and export_tests(repo, cfg) and git(repo, "status", "--porcelain", SPEC):
+                git(repo, "add", SPEC)
+                git(repo, "commit", "-m", "Tests Playwright générés à partir des parcours utilisateur")
             # 4. Mémoire : les leçons rejoignent le dépôt via la PR, donc relues par un humain.
             if report.get("lessons"):
                 memory_path.parent.mkdir(parents=True, exist_ok=True)

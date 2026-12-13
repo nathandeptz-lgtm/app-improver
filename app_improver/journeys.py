@@ -158,3 +158,73 @@ def render_table(before: list[dict] | None, after: list[dict] | None) -> str:
         st = lambda r: "–" if r is None else ("✅" if r["ok"] else "❌")  # noqa: E731
         rows.append(f"| {name}{' (nouveau)' if name not in b else ''} | {st(b.get(name))} | {st(a.get(name))} |")
     return "**Parcours utilisateur rejoués**\n\n" + "\n".join(rows) + "\n"
+
+
+SPEC = "tests/app-improver.spec.ts"
+
+
+def to_playwright(journeys: list[dict]) -> str:
+    """Traduit les parcours en un vrai fichier de test Playwright (@playwright/test), lisible et modifiable :
+    le projet garde ses tests même sans App Improver, et les lance dans sa propre CI."""
+    q = lambda v: json.dumps(str(v), ensure_ascii=False)  # noqa: E731
+    out = ["// Généré par App Improver à partir de .github/app-improver-parcours.json.",
+           "// À lancer avec : npx playwright test (baseURL dans playwright.config, ex. http://localhost:3000).",
+           "import { test, expect } from '@playwright/test';", ""]
+    for j in journeys:
+        if j.get("invalid"):
+            continue
+        steps = j.get("steps") or []
+        out.append(f"test({q(j.get('name', 'parcours'))}, async ({{ page }}) => {{")
+        out.append("  const errors: string[] = [];")
+        out.append("  page.on('pageerror', (e) => errors.push(e.message));")
+        if not steps or "goto" not in steps[0]:
+            out.append(f"  await page.goto({q(j.get('page', '/'))}, {{ waitUntil: 'networkidle' }});")
+            out.append("  errors.length = 0; // une erreur au chargement relève d'un autre contrôle ; ici comptent les actions")
+        for s in steps:
+            if "goto" in s:
+                line = f"await page.goto({q(s['goto'])}, {{ waitUntil: 'networkidle' }});\n  errors.length = 0;"
+            elif "click" in s:
+                line = f"await page.locator({q(s['click'])}).first().click();"
+            elif "fill" in s:
+                line = f"await page.locator({q(s['fill'])}).first().fill({q(s.get('text', ''))});"
+            elif "press" in s:
+                line = (f"await page.locator({q(s['on'])}).first().press({q(s['press'])});" if s.get("on")
+                        else f"await page.keyboard.press({q(s['press'])});")
+            elif "select" in s:
+                line = f"await page.locator({q(s['select'])}).first().selectOption({{ label: {q(s.get('label', ''))} }});"
+            elif "expect" in s:
+                line = f"await expect(page.locator({q(s['expect'])}).first()).toBeVisible();"
+            elif "expect_not" in s:
+                line = f"await expect(page.locator({q(s['expect_not'])})).toHaveCount(0);"
+            elif "expect_count" in s:
+                line = f"await expect(page.locator({q(s['expect_count'])})).toHaveCount({int(s['count'])});"
+            elif "expect_url" in s:
+                line = f"await expect.poll(() => decodeURIComponent(page.url())).toContain({q(s['expect_url'])});"
+            elif "wait" in s:
+                line = f"await page.waitForTimeout({min(int(s['wait']), 5000)});"
+            else:
+                line = f"// étape non traduite : {json.dumps(s, ensure_ascii=False)}"
+            out.append("  " + line)
+        out.append("  expect(errors, 'erreurs JavaScript pendant le parcours').toEqual([]);")
+        out += ["});", ""]
+    return "\n".join(out)
+
+
+def has_playwright_test(repo: Path) -> bool:
+    try:
+        pkg = json.loads((repo / "package.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return False
+    return "@playwright/test" in {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}
+
+
+def export(repo: Path, cfg) -> Path | None:
+    """Écrit tests/app-improver.spec.ts si le projet utilise déjà @playwright/test (sinon rien : pas de
+    dépendance imposée)."""
+    js = [j for j in load(repo, cfg) if not j.get("invalid")]
+    if not js or not has_playwright_test(repo):
+        return None
+    p = repo / SPEC
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(to_playwright(js), encoding="utf-8")
+    return p

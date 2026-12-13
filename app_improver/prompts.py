@@ -186,6 +186,8 @@ def improve_prompt(cfg: AppConfig, focus: str, extra: str = "", selected: list[d
         "restante (souvent le temps de blocage : calculs au démarrage, rendu d'une longue liste en une fois). "
         "Rejoue aussi chaque parcours à garder fonctionnel (run_journeys) : un parcours qui échoue est une "
         "fonction cassée, prioritaire ; une suppression sans annulation ni confirmation en est une aussi. "
+        "Quand tu répares une logique (calcul, tri, filtre, formatage) et que le projet a un lanceur de tests "
+        "unitaires, ajoute un test court qui échouait avant ta correction, dans le style des tests existants. "
         "Termine avec run_checks au vert."
         + (f"\n\nObjectif chiffré à atteindre : {target_goal}. Continue d'améliorer tant qu'il "
            "n'est pas atteint et qu'il reste des pistes sûres ; ignore la limite du nombre de "

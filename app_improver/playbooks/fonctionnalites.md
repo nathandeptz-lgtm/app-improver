@@ -66,3 +66,11 @@ Préfère les sélecteurs stables (rôle et nom accessible, id) aux classes CSS.
   (WCAG 1.3.5). Ne mets jamais `autocomplete="off"` sur un mot de passe.
 - Un envoi a toujours un retour visible (message de succès ou erreur près du champ, liée par
   `aria-describedby`), et les erreurs disent quoi corriger.
+
+## Tests qui restent
+- Les parcours (`.github/app-improver-parcours.json`) sont aussi écrits en vrais tests Playwright
+  (`tests/app-improver.spec.ts`) quand le projet utilise `@playwright/test` : il les garde et les lance sans
+  App Improver.
+- Quand tu répares une logique (calcul, tri, filtre, formatage, validation) et que le projet a un lanceur de
+  tests unitaires (vitest, jest, node:test, pytest), ajoute un test court qui échouait avant ta correction et
+  passe après, à côté des tests existants et dans leur style. Pas de nouveau framework.

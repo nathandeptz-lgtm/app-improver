@@ -53,6 +53,9 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--base", help="Référence de base (défaut : origin/<base_branch>)")
     g.add_argument("--pr", type=int, help="Commente le résultat sur cette PR")
 
+    tp = sub.add_parser("tests", help="Écrit les parcours utilisateur en tests Playwright (tests/app-improver.spec.ts), sans IA")
+    tp.add_argument("--force", action="store_true", help="Écrit le fichier même si @playwright/test n'est pas installé")
+
     dp = sub.add_parser("deps", help="Mises à jour de dépendances sans risque (tests et build à chaque pas), sans IA")
     dp.add_argument("--no-pr", action="store_true", help="Garde la branche en local")
 
@@ -71,6 +74,24 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode == "init":
         from .init import run_init
         return run_init(args.repo, port=args.port, force=args.force, start=not args.sans_lancer)
+    if args.mode == "tests":
+        from .config import AppConfig
+        from .journeys import SPEC, export, has_playwright_test, load, to_playwright
+        repo = args.repo.resolve()
+        js = [j for j in load(repo, AppConfig.load(repo)) if not j.get("invalid")]
+        if not js:
+            print("Aucun parcours (journeys dans .app-improver.toml ou .github/app-improver-parcours.json).")
+            return 1
+        if has_playwright_test(repo):
+            print(f"{len(js)} parcours écrits dans {export(repo, AppConfig.load(repo))}")
+        elif args.force:
+            (repo / SPEC).parent.mkdir(parents=True, exist_ok=True)
+            (repo / SPEC).write_text(to_playwright(js), encoding="utf-8")
+            print(f"{len(js)} parcours écrits dans {repo / SPEC}. Installe le lanceur : npm i -D @playwright/test, "
+                  "puis npx playwright install chromium et npx playwright test.")
+        else:
+            print("Le projet n'utilise pas @playwright/test : ajoute --force pour écrire le fichier quand même.")
+        return 0
     if args.mode == "deps":
         from .deps import render, run_deps
         res = run_deps(args.repo, open_pr=not args.no_pr)

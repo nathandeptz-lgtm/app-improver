@@ -950,3 +950,22 @@ def test_i18n_untranslated_and_formats():
     assert sorted(r["untranslated"]) == ["Learn more", "Search", "Submit"], r
     assert len(r["formats"]) == 3, r
     assert asyncio.run(run(html.replace("lang=fr", "lang=en")))["untranslated"] == []
+
+
+def test_journeys_export_to_playwright(tmp_path):
+    import json as _json
+    from app_improver import journeys
+    from app_improver.config import AppConfig
+    js = [{"name": "Ajouter « une » tâche", "page": "/", "steps": [
+        {"fill": "#n", "text": 'a "b"'}, {"press": "Enter", "on": "#n"}, {"expect": "text=a"},
+        {"click": "text=Trier"}, {"expect_count": "li", "count": 3}, {"goto": "/r"}, {"expect_url": "/r"},
+        {"select": "#s", "label": "Camille"}, {"expect_not": ".erreur"}, {"wait": 99999}]}]
+    ts = journeys.to_playwright(js)
+    assert "import { test, expect } from '@playwright/test';" in ts and 'test("Ajouter « une » tâche"' in ts
+    assert 'fill("a \\"b\\"")' in ts and "toHaveCount(3)" in ts and "waitForTimeout(5000)" in ts
+    assert ts.count("errors.length = 0") == 2 and "selectOption({ label: \"Camille\" })" in ts
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github" / "app-improver-parcours.json").write_text(_json.dumps(js), encoding="utf-8")
+    assert journeys.export(tmp_path, AppConfig()) is None  # pas de @playwright/test : rien d'imposé
+    (tmp_path / "package.json").write_text('{"devDependencies": {"@playwright/test": "^1.50.0"}}', encoding="utf-8")
+    assert journeys.export(tmp_path, AppConfig()).name == "app-improver.spec.ts"
