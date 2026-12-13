@@ -1,5 +1,22 @@
 # Historique des versions
 
+## 3.1.0 (13 déc. 2026), référencement et réponses IA
+D'après le guide de Google sur l'IA générative dans la recherche (mai 2026) et ses règles sur les sitemaps
+et les données structurées :
+- **Extraits interdits** : `nosnippet` ou `max-snippet:0` (balise ou en-tête) excluent une page des réponses
+  IA de Google (AI Overviews, AI Mode) ; `data-nosnippet` sur l'essentiel du texte aussi. Bloquant.
+- **Sitemap** : pages non indexables listées (404, noindex, canonical ailleurs, URL avec paramètre), `lastmod`
+  dans le futur ou identique partout.
+- **Pages orphelines** (liées par aucune autre page) et pages sans `<main>`.
+- **Données structurées** : propriétés requises (adresse d'un commerce, `position` du fil d'Ariane, prix et
+  devise d'une offre, nombre d'avis d'une note, date d'un article…) et fidélité au texte visible (un titre
+  d'article qui n'est pas celui de la page).
+- Guide SEO de l'agent : pas de llms.txt pour Google, pas de découpage en petites pages, ne jamais inventer
+  un nombre d'avis, retirer une page de remerciement du sitemap sans toucher à son noindex.
+- Nouvelle appli de test « cabinet » : Lighthouse SEO à 100 mais 16 pièges. Banc Sonnet : 16/16 critères
+  cachés, 9 → 0 problèmes importants (nombre d'avis repris de la page, pas inventé). vitrine 16 → 0,
+  recettes 13 → 0, voyages 42 → 6 ; 0 régression ; 1,57 $.
+
 ## 3.0.0 (13 déc. 2026)
 Regroupe les versions 2.1 à 2.9 : secrets dans l'historique git, tablette et thème sombre, formulaires,
 résilience (API en panne, 404), vérification des faits annoncés, dépendances, fenêtres modales, traduction
