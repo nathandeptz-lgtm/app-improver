@@ -58,6 +58,8 @@ def check_claims(texts: list[str], final: dict) -> tuple[list[str], list[str]]:
             name, unit_a, after, unit_b = m.group(1), m.group(3), _num(m.group(4)), m.group(5)
             key = name.lower()
             claim = m.group(0).strip()
+            if key in SCORE_KEYS and max(_num(m.group(2)), after) < 20:
+                continue  # « SEO : 5 → 4 » compte des problèmes, ce n'est pas un score sur 100
             if key in SCORE_KEYS:
                 got = [p.get("scores", {}).get(SCORE_KEYS[key]) for p in (final or {}).values()]
                 got = [g for g in got if isinstance(g, (int, float))]

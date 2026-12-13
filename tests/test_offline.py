@@ -832,7 +832,7 @@ def test_factcheck_claims_refs_and_files(tmp_path):
     final = {"/": {"scores": {"performance": 96, "accessibility": 100},
                    "metrics": {"LCP": "2.4 s"}, "numeric": {"LCP": 2410.0, "TBT": 30.0, "CLS": 0.01}}}
     ok, bad = fcm.check_claims(["LCP 4,1 s → 2,3 s ; performance 72 → 95", "TBT 400 ms → 40 ms",
-                                "LCP 3,9 → 1,2 s", "CLS 0,25 → 0,02", "ux_check 3 → 0"], final)
+                                "LCP 3,9 → 1,2 s", "CLS 0,25 → 0,02", "ux_check 3 → 0", "SEO : 5 → 4"], final)
     assert len(ok) == 4 and len(bad) == 1 and "1,2 s" in bad[0] and "2.4 s" in bad[0], (ok, bad)
     g = ["git", "-c", "user.name=a", "-c", "user.email=a@b"]
     (tmp_path / "src").mkdir()

@@ -1,5 +1,15 @@
 # Historique des versions
 
+## 2.6.0 (13 déc. 2026), dépendances et fenêtres modales
+- Commande `deps` (sans IA, aussi dans le workflow) : met à jour les dépendances dans la plage autorisée par
+  `package.json`, avec build et tests après chaque essai ; si l'ensemble casse, paquet par paquet, en ne
+  gardant que ceux qui passent. PR avec failles connues avant → après, poids du build, versions plus récentes
+  hors plage et majeures à faire à la main. Essai : 2 paquets mis à jour, 1 écarté car il cassait un test.
+- Contrôle sans IA : une fenêtre modale ouverte doit se fermer avec Échap (oubli vu 2 fois sur 12 au banc,
+  désormais mesuré et bloquant). crm : 9/9 deux fois de suite.
+- Le build passe avant les tests (les tests de bout en bout s'appuient souvent sur lui).
+- Vérificateur : « SEO : 5 → 4 » (nombre de problèmes) n'est plus pris pour un score.
+
 ## 2.5.0 (12 déc. 2026), exactitude des informations
 - **Vérification des affirmations par le code** : chaque chiffre « avant → après » annoncé (LCP, FCP, TBT,
   CLS, scores) est confronté à la contre-mesure indépendante ; chaque fichier et ligne cités doit exister ;
