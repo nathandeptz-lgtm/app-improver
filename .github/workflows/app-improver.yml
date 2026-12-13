@@ -1,5 +1,6 @@
 # À copier dans le dépôt de l'appli cible : .github/workflows/app-improver.yml
-# Secret requis : ANTHROPIC_API_KEY. Optionnel : CRUX_API_KEY (données terrain Google).
+# Secret requis : ANTHROPIC_API_KEY. Optionnel : CRUX_API_KEY (données terrain Google),
+# SENTRY_AUTH_TOKEN + variables SENTRY_ORG / SENTRY_PROJECT (erreurs vues en production).
 name: App Improver
 
 on:
@@ -115,6 +116,9 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CRUX_API_KEY: ${{ secrets.CRUX_API_KEY }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           MODE: ${{ inputs.mode || 'improve' }}

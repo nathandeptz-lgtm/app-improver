@@ -1,5 +1,18 @@
 # Historique des versions
 
+## 2.9.0 (13 déc. 2026), erreurs de production
+- Avant d'auditer ou d'améliorer : les erreurs **Sentry** non résolues les plus fréquentes (occurrences,
+  utilisateurs touchés, fichier et ligne du code de l'appli, hors node_modules) si `SENTRY_AUTH_TOKEN`,
+  `SENTRY_ORG` et `SENTRY_PROJECT` sont fournis (`SENTRY_URL` pour une instance auto-hébergée), et une visite
+  du site en ligne (`production_url`) qui relève erreurs JavaScript et requêtes en échec. Elles sont données
+  à l'agent en priorité et listées dans la PR. Lecture seule.
+
+## 2.8.0 (13 déc. 2026), tests qui restent dans le dépôt
+- Les parcours rejoués sont aussi écrits en test Playwright (`tests/app-improver.spec.ts`) quand l'appli
+  utilise @playwright/test ; commande `app-improver tests`. Vérifié avec le vrai lanceur Playwright 1.66.
+- Quand l'agent corrige une logique (calcul, filtre, validation), il ajoute un test unitaire avec l'outil de
+  test du projet.
+
 ## 2.7.0 (13 déc. 2026), traduction et formats
 - Sur une page en français : libellés d'interface restés en anglais (« Submit », « Loading… », « Search »,
   textes indicatifs, aria-label), montants (`1,234.50 €`), dates (`12/25/2026`) et heures (`3 PM`) au format

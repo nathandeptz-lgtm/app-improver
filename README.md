@@ -38,6 +38,7 @@ de sécurité, et vérifie qu'elle reste juste :
 | `app-improver init` | Sans IA : devine comment lancer l'appli (Next.js, Vite, Nuxt, SvelteKit, Astro, Angular, Flask, FastAPI, Django, site statique), la démarre, trouve ses pages et sa page de connexion, et écrit `.app-improver.toml` (aucun secret : le compte de test vient de l'environnement). |
 | `app-improver guard --pr 42` | Sans IA, donc gratuit : compare la branche à sa base (scores, LCP, TBT, CLS, poids du JS, SEO, réactivité des clics, interface et fonctions, parcours) et commente la PR. Tourne sur toutes les PR. |
 | `app-improver verify --pr 42` | Teste une PR, même écrite par un humain, comme un testeur : vérifie chaque promesse de sa description dans un vrai navigateur, essaie les cas limites et commente un verdict (vérifiée, en partie, bugs avec le parcours qui les reproduit). Ne modifie rien. Environ 0,10 $. |
+| `app-improver tests` | Sans IA : écrit `tests/app-improver.spec.ts` (Playwright) à partir des parcours de `.github/app-improver-parcours.json`, pour qu'ils tournent avec tes autres tests. |
 | `app-improver deps` | Sans IA : met à jour les dépendances dans la plage autorisée par `package.json` (correctives et mineures), lance tests et build après chaque essai, écarte celles qui cassent, et ouvre une PR avec les failles connues avant → après et les versions majeures à faire à la main. |
 | `app-improver suivi` | Sans IA : vitesse chez les vrais visiteurs Chrome avant/après la dernière PR fusionnée (historique CrUX). |
 | `app-improver bench` | Banc d'essai sur les 16 applis de test intégrées (comparer des modèles, vérifier une version). |
@@ -55,6 +56,8 @@ défauts connus, et la réponse d'App Improver :
 | Des régressions passent inaperçues. | **Contrôle anti-régression** : baisse de score au-delà du bruit, ou budget cassé (LCP, CLS, TBT, scores min.), et la PR part en **brouillon** avec un avertissement. |
 | Un gros diff, à prendre ou à laisser. | **Un commit par amélioration**, avec son gain chiffré (comme Aider). Chaque piste ratée est **annulée** et listée. Tu peux retirer un commit sans perdre les autres. |
 | Le score labo ne reflète pas les vrais utilisateurs. | **Données terrain CrUX** (p75 sur 28 jours) utilisées pour choisir les priorités, si tu fournis une clé. |
+| Les bugs qu'on ne voit qu'en production restent invisibles. | **Erreurs de production** : il lit les erreurs **Sentry** les plus fréquentes (fichier et ligne du code de l'appli) si tu fournis un jeton, et visite le site en ligne pour relever erreurs JavaScript et requêtes en échec. Elles passent en priorité. |
+| Les parcours testés disparaissent après la PR. | **Tests Playwright écrits dans le dépôt** (`tests/app-improver.spec.ts`) à partir des parcours rejoués, et un test unitaire quand l'agent corrige une logique. Commande `app-improver tests`. |
 | L'agent voit l'interface à l'aveugle. | **Captures mobile 390px et desktop 1280px**, que l'agent regarde vraiment, avec un **diff de pixels avant/après** pour repérer les changements visuels non voulus. |
 | Causes de lenteur mal comprises. | **Chrome DevTools MCP** : traces de performance, phases du LCP, longues tâches. |
 | L'agent planifié repropose chaque semaine la même PR refusée. | **Mémoire** : il lit les PR App Improver acceptées et refusées (et le dernier commentaire) avant de choisir. |

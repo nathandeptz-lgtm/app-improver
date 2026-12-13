@@ -969,3 +969,50 @@ def test_journeys_export_to_playwright(tmp_path):
     assert journeys.export(tmp_path, AppConfig()) is None  # pas de @playwright/test : rien d'imposé
     (tmp_path / "package.json").write_text('{"devDependencies": {"@playwright/test": "^1.50.0"}}', encoding="utf-8")
     assert journeys.export(tmp_path, AppConfig()).name == "app-improver.spec.ts"
+
+
+def test_production_errors_sentry_and_crawl(monkeypatch):
+    import http.server
+    import json as _json
+    import threading
+    from app_improver import prod
+    from app_improver.config import AppConfig
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            if self.path.startswith("/api/0/projects/o/p/issues/"):
+                assert self.headers["Authorization"] == "Bearer t"
+                body = [{"id": "1", "title": "TypeError: x is undefined", "count": "42", "userCount": 7,
+                         "culprit": "app", "permalink": "https://s/1", "lastSeen": "2026-12-12T10:00:00Z"}]
+            elif self.path.startswith("/api/0/organizations/o/issues/1/events/latest/"):
+                body = {"entries": [{"type": "exception", "data": {"values": [{"stacktrace": {"frames": [
+                    {"filename": "node_modules/react.js", "lineNo": 1, "inApp": False},
+                    {"filename": "src/Panier.tsx", "lineNo": 88, "function": "total", "inApp": True}]}}]}}]}
+            elif self.path == "/":
+                self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers()
+                self.wfile.write(b'<html><body>ok<script>fetch("/api/x");null.f()</script></body></html>'); return
+            else:
+                self.send_response(500); self.end_headers(); return
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+            self.wfile.write(_json.dumps(body).encode())
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_port}"
+    try:
+        monkeypatch.setenv("SENTRY_URL", base)
+        for k, v in (("SENTRY_AUTH_TOKEN", "t"), ("SENTRY_ORG", "o"), ("SENTRY_PROJECT", "p")):
+            monkeypatch.setenv(k, v)
+        s = prod.sentry_issues()
+        assert s[0]["count"] == 42 and s[0]["users"] == 7 and s[0]["where"] == "src/Panier.tsx:88 (total)"
+        assert "EN PRIORITÉ" in prod.describe({"sentry": s, "crawl": None}) and "| 42 | 7 |" in prod.render_table({"sentry": s})
+        monkeypatch.delenv("SENTRY_AUTH_TOKEN")
+        cfg = AppConfig(); cfg.production_url = base; cfg.pages = ["/"]
+        pe = asyncio.run(prod.production_errors(cfg))
+    finally:
+        srv.shutdown()
+    c = pe["crawl"][0]
+    assert c["page"] == "/" and c["js_errors"] and "500 /api/x" in c["failed"], pe

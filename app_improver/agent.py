@@ -100,6 +100,7 @@ class RunResult:
     ux_before: dict | None = None
     ux_after: dict | None = None
     factcheck: dict | None = None
+    prod_errors: dict | None = None
     journeys_before: list | None = None
     journeys_after: list | None = None
     visual_diff: dict | None = None
@@ -366,6 +367,9 @@ def render_pr_body(r: RunResult, mode: str) -> str:
         lines.append(journeys_table(r.journeys_before, r.journeys_after))
     if r.security_before:
         lines.append(security_table(r.security_before, r.security_after))
+    from .prod import render_table as prod_table
+    if prod_table(r.prod_errors):
+        lines.append(prod_table(r.prod_errors))
     if r.bundle_before:
         a = r.bundle_after or {}
         lines.append(f"**Poids du build (gzip)** : JS {r.bundle_before['js_kb']} → {a.get('js_kb', '–')} Ko, "
@@ -510,6 +514,13 @@ async def run_agent(
         inp_before = await _inp(cfg, runner)
         inp_after = None
         sec_before = await asyncio.to_thread(security_audit, repo, cfg.url, cfg.production_url) if cfg.security else None
+        from .prod import describe as prod_describe, production_errors
+        try:
+            prod_err = await production_errors(cfg) if mode in ("audit", "improve") else None
+        except Exception as e:  # noqa: BLE001
+            print(f"[app-improver] Erreurs de production non lues : {e}")
+            prod_err = None
+        state["prod_errors"] = prod_err
         sec_after = None
         ux_before = await _ux(cfg, runner) if cfg.ux else None
         ux_after = None
@@ -551,6 +562,7 @@ async def run_agent(
             "measure_interactions." if inp_before else "",
             "Contrôle SEO technique au départ (outil seo_check) :\n" + seo_summary(seo_before, 25) if seo_before else "",
             security_describe(sec_before),
+            prod_describe(prod_err),
             ux_describe(ux_before, fix=mode not in ("audit", "review", "verify")),
             journeys_describe(jr_before) if mode != "review" else "",
             (f"Téléphone d'entrée de gamme en 3G lente ({slow_before['page']}) : premier affichage {slow_before['FCP_s']} s, "
@@ -759,7 +771,7 @@ async def run_agent(
         visual=state.get("visual", {}), axe=state.get("axe", {}), field_data=field_data, cost_usd=cost,
         bundle_before=bundle_before, bundle_after=bundle_after, seo_before=seo_before, seo_after=seo_after, inp_before=inp_before, inp_after=inp_after,
         security_before=sec_before, security_after=sec_after, slow_before=slow_before, slow_after=slow_after,
-        ux_before=ux_before, ux_after=ux_after, factcheck=state.get("factcheck"), journeys_before=jr_before, journeys_after=jr_after, visual_diff=visual_diff,
+        ux_before=ux_before, ux_after=ux_after, factcheck=state.get("factcheck"), prod_errors=state.get("prod_errors"), journeys_before=jr_before, journeys_after=jr_after, visual_diff=visual_diff,
         duration_s=round(_time.time() - t0, 1),
         start_sha=start_sha, target_missing=missing if goal else None, rounds=rounds, models_used=models_used,
         spec=(out_dir / "spec.md").read_text(encoding="utf-8")[:6000] if (mode == "build" and (out_dir / "spec.md").exists()) else "",
