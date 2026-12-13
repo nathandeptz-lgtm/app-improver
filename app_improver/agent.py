@@ -93,6 +93,7 @@ class RunResult:
     field_data: dict | None = None
     duration_s: float = 0.0
     cost_usd: float | None = None
+    billing: str = ""
     pr_url: str | None = None
     security_before: dict | None = None
     security_after: dict | None = None
@@ -427,6 +428,8 @@ def render_pr_body(r: RunResult, mode: str) -> str:
                      "depuis cette branche :\n\n```bash\n"
                      f"app-improver guard --base {r.start_sha[:12]}\n```\n")
     cost = f"{r.cost_usd:.2f} $" if r.cost_usd is not None else "inconnu"
+    if r.billing == "abonnement":
+        cost += " en équivalent API, pris sur les limites de l'abonnement Claude"
     lines.append(f"---\n_Généré par App Improver (mode `{mode}`, "
                  f"modèle{'s' if len(r.models_used) > 1 else ''} {' puis '.join(r.models_used) or '?'}, coût ≈ {cost}). Relis chaque changement "
                  "avant de fusionner. Commente la PR avec `/app-improver` pour que l'agent applique "
@@ -441,7 +444,10 @@ async def run_agent(
     target: str = "", overrides: dict | None = None,
 ) -> RunResult:
     import time as _time
+    from .creds import select as select_credentials
     t0 = _time.time()
+    billing = select_credentials()
+    print(f"[app-improver] Identifiant Claude : {billing}.")
     repo = repo.resolve()
     cfg = AppConfig.load(repo)
     for k, v in (overrides or {}).items():
@@ -769,7 +775,7 @@ async def run_agent(
     result = RunResult(
         report=report, baseline=baseline, final=final, regressions=regressions, checks=checks,
         commits=state.get("commits", []), reverted=state.get("reverted", []),
-        visual=state.get("visual", {}), axe=state.get("axe", {}), field_data=field_data, cost_usd=cost,
+        visual=state.get("visual", {}), axe=state.get("axe", {}), field_data=field_data, cost_usd=cost, billing=billing,
         bundle_before=bundle_before, bundle_after=bundle_after, seo_before=seo_before, seo_after=seo_after, inp_before=inp_before, inp_after=inp_after,
         security_before=sec_before, security_after=sec_after, slow_before=slow_before, slow_after=slow_after,
         ux_before=ux_before, ux_after=ux_after, factcheck=state.get("factcheck"), prod_errors=state.get("prod_errors"), journeys_before=jr_before, journeys_after=jr_after, visual_diff=visual_diff,

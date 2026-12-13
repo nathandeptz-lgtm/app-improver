@@ -96,7 +96,8 @@ le diff final comme un relecteur exigeant.
 ```bash
 pip install ./app-improver          # ou : pip install git+https://github.com/<toi>/app-improver
 python -m playwright install chromium
-ant auth login                      # ou : export ANTHROPIC_API_KEY=...
+claude                              # connexion avec ton abonnement Claude (Pro, Max…), une seule fois
+# ou : ant auth login, ou : export ANTHROPIC_API_KEY=...  (clé Claude Console, facturée à l'usage)
 ```
 
 Node.js est nécessaire (Lighthouse et Chrome DevTools MCP passent par `npx`) : Lighthouse 13 avec
@@ -120,8 +121,13 @@ pas toucher, librairies interdites…), écris-les dans `APP_IMPROVER.md` à la 
    `git+https://…` dans la variable de dépôt `APP_IMPROVER_SOURCE`).
 2. Copie `.github/workflows/app-improver.yml` dans `.github/workflows/` de ton dépôt.
 3. Ajoute `.app-improver.toml` à la racine.
-4. Secrets du dépôt : `ANTHROPIC_API_KEY` (obligatoire) et `CRUX_API_KEY` (facultatif, clé Google
-   Cloud gratuite pour les données terrain).
+4. Secrets du dépôt, au choix pour Claude :
+   - `CLAUDE_CODE_OAUTH_TOKEN` : ton **abonnement Claude** (Pro, Max…). Crée le jeton sur ton ordinateur
+     avec `claude setup-token` (valable un an) et colle-le directement dans le secret GitHub.
+   - ou `ANTHROPIC_API_KEY` : une clé Claude Console, facturée à l'usage.
+   Si les deux existent, l'abonnement est utilisé (variable de dépôt `APP_IMPROVER_AUTH=api` pour forcer
+   la clé). Facultatif : `CRUX_API_KEY` (clé Google Cloud gratuite pour les données terrain),
+   `SENTRY_AUTH_TOKEN` (erreurs de production).
 5. Dans les réglages du dépôt, autorise GitHub Actions à créer des pull requests.
 
 Ensuite : une PR chaque lundi, une garde gratuite sur chaque PR, une étiquette `app-improver` sur
@@ -130,6 +136,15 @@ une issue pour la faire réaliser, un bouton « Run workflow » pour lancer `aud
 remarques (réservé aux membres du dépôt).
 
 ## Coût
+
+Avec ton **abonnement Claude**, l'agent puise dans les limites de ton plan, sans facture en plus : le coût
+affiché est un équivalent API, utile pour comparer les passes. Le jeton d'abonnement est **personnel** :
+il sert à faire tourner l'agent sur tes propres projets. Les conditions d'Anthropic interdisent de
+l'utiliser pour d'autres personnes ; chacun branche sa propre clé ou son propre abonnement. Avec un plan
+Max, tu peux aussi lier une organisation Claude Console (claude.ai, Paramètres > Facturation > Crédits API)
+pour recevoir chaque mois des crédits API utilisables avec `ANTHROPIC_API_KEY`.
+
+Avec une clé API :
 
 Au banc (Sonnet 5.5, effort `high`), une passe `improve` coûte de 0,20 à 1 $ selon la taille de l'appli
 (0,45 $ en moyenne), une création d'écran de 0,15 à 0,80 $. Le plafond `max_budget_usd` (10 $ par

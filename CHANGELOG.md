@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.2.1 (13 déc. 2026), abonnement Claude
+- L'agent peut tourner avec ton abonnement Claude (Pro, Max…) au lieu de crédits API : jeton
+  `claude setup-token` dans le secret `CLAUDE_CODE_OAUTH_TOKEN`, ou connexion locale `claude`. Prioritaire
+  sur `ANTHROPIC_API_KEY` quand il est fourni (`APP_IMPROVER_AUTH=api|subscription` pour forcer). Usage
+  personnel uniquement. Aucune nouvelle fonction d'amélioration.
+
 ## 3.2.0 (13 déc. 2026), réparation SEO
 - Passe de réparation aussi quand un problème SEO grave reste à la fin (contenu visible seulement après
   JavaScript, extraits interdits, sitemap vers des pages non indexables, page orpheline).

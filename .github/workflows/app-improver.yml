@@ -1,5 +1,7 @@
 # À copier dans le dépôt de l'appli cible : .github/workflows/app-improver.yml
-# Secret requis : ANTHROPIC_API_KEY. Optionnel : CRUX_API_KEY (données terrain Google),
+# Secret requis : ANTHROPIC_API_KEY (clé Claude Console) OU CLAUDE_CODE_OAUTH_TOKEN (ton abonnement
+# Claude Pro/Max, jeton créé avec `claude setup-token`, usage personnel). Si les deux sont là, l'abonnement
+# est utilisé (variable de dépôt APP_IMPROVER_AUTH=api pour forcer la clé). Optionnel : CRUX_API_KEY (données terrain Google),
 # SENTRY_AUTH_TOKEN + variables SENTRY_ORG / SENTRY_PROJECT (erreurs vues en production).
 name: App Improver
 
@@ -115,6 +117,8 @@ jobs:
       - name: Lancer l'agent
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          APP_IMPROVER_AUTH: ${{ vars.APP_IMPROVER_AUTH || 'auto' }}
           CRUX_API_KEY: ${{ secrets.CRUX_API_KEY }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ vars.SENTRY_ORG }}

@@ -1088,3 +1088,17 @@ def test_seo_still_important():
         ["SEO content_js_only sur / : content_js_only"]
     assert still_important(before, a(("title_length", "basse"))) == []
     assert still_important(None, before) == []
+
+
+def test_credentials_choice(monkeypatch):
+    from app_improver.creds import select
+    import os
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k"); monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "t")
+    monkeypatch.delenv("APP_IMPROVER_AUTH", raising=False)
+    assert select() == "abonnement" and "ANTHROPIC_API_KEY" not in os.environ
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k"); monkeypatch.setenv("APP_IMPROVER_AUTH", "api")
+    assert select() == "clé API" and "CLAUDE_CODE_OAUTH_TOKEN" not in os.environ
+    monkeypatch.setenv("APP_IMPROVER_AUTH", "auto"); monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
+    assert select() == "clé API" and "CLAUDE_CODE_OAUTH_TOKEN" not in os.environ
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "  ")
+    assert select() == "abonnement" and "ANTHROPIC_API_KEY" not in os.environ
