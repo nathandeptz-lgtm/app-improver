@@ -1,5 +1,14 @@
 # Historique des versions
 
+## 3.0.0 (13 déc. 2026)
+Regroupe les versions 2.1 à 2.9 : secrets dans l'historique git, tablette et thème sombre, formulaires,
+résilience (API en panne, 404), vérification des faits annoncés, dépendances, fenêtres modales, traduction
+et formats, tests Playwright écrits dans le dépôt, erreurs de production (Sentry).
+Banc complet Sonnet (14 tâches : amélioration de 10 applis, création d'écran, vérification de PR, 2 audits) :
+14/14 critères atteints, 0 régression, 0 commit annulé, 4,45 $ (0,32 $ par tâche). 86 des 92 chiffres
+annoncés confirmés par la contre-mesure ; les 6 autres (souvent un gain sous-estimé) et 3 numéros de ligne
+faux sont ceux que le vérificateur repère et corrige dans la PR.
+
 ## 2.9.0 (13 déc. 2026), erreurs de production
 - Avant d'auditer ou d'améliorer : les erreurs **Sentry** non résolues les plus fréquentes (occurrences,
   utilisateurs touchés, fichier et ligne du code de l'appli, hors node_modules) si `SENTRY_AUTH_TOKEN`,

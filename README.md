@@ -8,6 +8,21 @@ relis avant de fusionner.
 Construit avec le [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk) (Python). Modèle par défaut :
 Claude Sonnet 5.5, avec une passe de secours sur Claude Opus 5.5.
 
+## Nouveau dans la 3.0
+
+La 2.0 testait l'appli comme un utilisateur. La 3.0 vérifie aussi ce que l'agent affirme, et regarde ce que
+vivent les vrais visiteurs :
+
+- **Chaque chiffre vérifié** : les gains annoncés dans la PR sont comparés à la contre-mesure, les fichiers et
+  lignes cités sont contrôlés, et le texte est corrigé avant publication.
+- **Erreurs de production** : erreurs Sentry les plus fréquentes et visite du site en ligne, traitées en priorité.
+- **Tests qui restent** : parcours écrits en tests Playwright dans le dépôt, test unitaire quand une logique est corrigée.
+- **Dépendances** mises à jour sans IA, paquet par paquet, en gardant seulement celles qui passent les tests.
+- **Interface plus exigeante** : tablette, thème sombre, formulaires, fenêtres modales (Échap), page 404,
+  API en panne, textes restés en anglais et formats non français.
+- **Sécurité** : secrets dans l'historique git (Gitleaks), en plus de Semgrep, Knip et de l'exposition du site.
+- Banc complet Sonnet (14 tâches) : 14/14, 0 régression, 0,32 $ par tâche en moyenne.
+
 ## Nouveau dans la 2.0
 
 La 1.0 mesurait et accélérait. La 2.0 teste l'appli comme un utilisateur, un testeur et un relecteur
