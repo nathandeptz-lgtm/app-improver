@@ -176,6 +176,7 @@ examples/        configuration d'exemple
 | Téléphone lent en 3G lente | (rapporté dans la PR et le bilan) |
 | Régression visuelle : captures du code avant/après en 390 et 1280 px, bruit (dates, carrousels) retiré | (zones changées dans la PR, images avant/après dans le bilan ; l'agent vérifie ses effets de bord) |
 | Parcours utilisateur rejoués (ceux du projet + ceux que l'agent écrit dans `.github/app-improver-parcours.json`) | un parcours qui marchait casse, ou un parcours ajouté ne passe pas |
+| Affirmations du rapport : chiffres confrontés à la contre-mesure, fichiers et lignes cités, fichiers modifiés | (signalé dans la PR et le bilan ; l'agent corrige son rapport) |
 | Tests et parcours du projet | un test échoue |
 
 Si un contrôle bloque, l'agent a **une passe de réparation** pour corriger la cause dans ses propres

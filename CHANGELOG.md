@@ -1,5 +1,16 @@
 # Historique des versions
 
+## 2.5.0 (12 déc. 2026), exactitude des informations
+- **Vérification des affirmations par le code** : chaque chiffre « avant → après » annoncé (LCP, FCP, TBT,
+  CLS, scores) est confronté à la contre-mesure indépendante ; chaque fichier et ligne cités doit exister ;
+  chaque fichier annoncé comme modifié doit être dans le diff. Un fichier absent que le code appelle (lien
+  mort) ou qu'un correctif propose de créer n'est pas une erreur. Résultat dans la PR et le bilan client.
+- Si une affirmation ne tient pas, l'agent corrige son rapport (sans toucher au code) ; la correction ne
+  peut jamais retirer un constat.
+- Audit : fonctions manquantes passées au crible rubrique par rubrique, preuves vérifiables.
+- Fiabilité mesurée (chaque tâche lancée 2 fois, Sonnet) : 13/14 puis 6/6 critères atteints, 56/56 chiffres
+  annoncés confirmés par la mesure, 0 régression ; ≈ 5,2 $.
+
 ## 2.4.0 (12 déc. 2026), étude de 21 037 agents
 - Étude de 21 037 dépôts d'agents (recherche GitHub, classés en 25 capacités ; tableur
   `catalogue-agents-21k.xlsx`). Manques retenus et ajoutés :

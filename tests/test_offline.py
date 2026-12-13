@@ -873,3 +873,19 @@ def test_factcheck_missing_file_that_is_the_bug_and_fix_never_loses_findings(tmp
     assert fcm.accept_fix(rep, shorter)["findings"] == rep["findings"]
     fixed = {"findings": [rep["findings"][0], {"evidence": "app.js:1", "problem": "", "fix": ""}]}
     assert fcm.accept_fix(rep, fixed)["findings"][1]["evidence"] == "app.js:1"
+
+
+def test_factcheck_files_to_create_and_removed_dead_links(tmp_path):
+    import subprocess
+    from app_improver import factcheck as fcm
+    g = ["git", "-c", "user.name=a", "-c", "user.email=a@b"]
+    (tmp_path / "index.html").write_text('<a href="parametres.html">x</a>\n', encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(g + ["add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run(g + ["commit", "-qm", "1"], cwd=tmp_path, check=True)
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, capture_output=True, text=True).stdout.strip()
+    (tmp_path / "index.html").write_text('<a href="reglages.html">x</a>\n', encoding="utf-8")
+    subprocess.run(g + ["commit", "-qam", "2"], cwd=tmp_path, check=True)
+    rep = {"findings": [{"evidence": "index.html:1 lien vers parametres.html (404)", "problem": "",
+                         "fix": "créer 404.html et .github/app-improver-parcours.json"}]}
+    assert fcm.check_refs(tmp_path, rep, sha) == []

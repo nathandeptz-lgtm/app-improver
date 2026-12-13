@@ -93,12 +93,15 @@ def _exists(repo: Path, path: str, sha: str) -> int | None:
     return None
 
 
-def _referenced(repo: Path, path: str) -> bool:
+def _referenced(repo: Path, path: str, sha: str = "") -> bool:
     """Le code de l'appli mentionne-t-il ce chemin ? Citer un fichier absent que le code appelle, c'est
     décrire le bug (lien mort, requête en 404), pas inventer une référence."""
     name = path.rsplit("/", 1)[-1]
-    r = subprocess.run(["git", "grep", "-l", "-F", name], cwd=repo, capture_output=True, text=True)
-    return bool(r.stdout.strip())
+    for ref in ([sha] if sha else []) + [None]:
+        r = subprocess.run(["git", "grep", "-l", "-F", name] + ([ref] if ref else []), cwd=repo, capture_output=True, text=True)
+        if r.stdout.strip():
+            return True
+    return False
 
 
 def _resolve(repo: Path, path: str) -> str | None:
@@ -128,8 +131,8 @@ def check_refs(repo: Path, report: dict, start_sha: str = "") -> list[str]:
                 seen.add((path, line))
                 real = _resolve(repo, path)
                 n = _exists(repo, real, start_sha) if real else None
-                if n is None and real is None and _referenced(repo, path):
-                    continue
+                if n is None and (field == "fix" or (real is None and _referenced(repo, path, start_sha))):
+                    continue  # un correctif peut proposer un fichier à créer ; un fichier appelé mais absent est le bug
                 if n is None and not (start_sha and subprocess.run(["git", "cat-file", "-e", f"{start_sha}:{path}"],
                                                                      cwd=repo, capture_output=True).returncode == 0):
                     bad.append(f"fichier cité introuvable : {path}")
