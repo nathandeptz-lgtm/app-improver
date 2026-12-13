@@ -85,3 +85,9 @@ chaque correctif.
 Mettre le texte dans `<noscript>` ou un `<template>` ne compte pas (ce n'est pas ce que voit le visiteur,
 et le contrôle l'ignore). Faire un vrai rendu serveur ou au build, ou un premier rendu statique que
 JavaScript reprend ensuite.
+
+Liste ou catalogue construit en JavaScript à partir d'un JSON (site statique, sans framework) : écris un
+petit script (Node ou Python) qui produit le HTML des éléments à partir des mêmes données et l'insère dans
+la page (entre deux commentaires repères), lance-le, et commite le HTML obtenu. Le JavaScript garde les
+éléments déjà présents (filtre et tri sur eux) au lieu de vider la liste. Si le build du projet appelle un
+script, branche-le dessus ; sinon indique dans la PR comment le relancer quand les données changent.

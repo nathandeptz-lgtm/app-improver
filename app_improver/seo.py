@@ -577,6 +577,19 @@ BLOCKING = {"status", "noindex", "title_missing", "canonical_other_host", "viewp
             "robots_block_all", "jsonld_invalid", "content_js_only", "sitemap_invalid", "snippet_blocked"}
 
 
+REPAIR_CODES = {"content_js_only", "snippet_blocked", "sitemap_bad_url", "orphan_page"}
+
+
+def still_important(before: dict | None, after: dict | None) -> list[str]:
+    """Problèmes SEO graves présents au départ et encore là à la fin : ils déclenchent la passe de réparation."""
+    if not before or not after:
+        return []
+    had = {(p, i["code"]) for p, i in all_issues(before)}
+    out = [f"SEO {i['code']} sur {p} : {i['detail']}" for p, i in all_issues(after)
+           if (p, i["code"]) in had and (i["severity"] == "haute" or i["code"] in REPAIR_CODES)]
+    return out[:6]
+
+
 def seo_gate(before: dict | None, after: dict | None) -> list[str]:
     """Régressions SEO : problème bloquant nouveau, ou plus de problèmes importants qu'avant."""
     if not before or not after:

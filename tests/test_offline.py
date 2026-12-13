@@ -1077,3 +1077,14 @@ def test_seo_referencement_31():
     o = orphan_issues(pages, b)
     assert o and "/equipe.html" in o[0]["detail"] and "/a.html" not in o[0]["detail"]
     assert all("_links" not in p for p in pages.values())
+
+
+def test_seo_still_important():
+    from app_improver.seo import still_important
+    def a(*codes):
+        return {"pages": {"/": {"issues": [{"code": c, "severity": s, "detail": c} for c, s in codes]}}, "site": {"issues": []}}
+    before = a(("content_js_only", "moyenne"), ("title_length", "basse"), ("noindex", "haute"))
+    assert still_important(before, a(("content_js_only", "moyenne"), ("title_length", "basse"))) == \
+        ["SEO content_js_only sur / : content_js_only"]
+    assert still_important(before, a(("title_length", "basse"))) == []
+    assert still_important(None, before) == []
