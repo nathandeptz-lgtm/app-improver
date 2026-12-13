@@ -889,3 +889,17 @@ def test_factcheck_files_to_create_and_removed_dead_links(tmp_path):
     rep = {"findings": [{"evidence": "index.html:1 lien vers parametres.html (404)", "problem": "",
                          "fix": "créer 404.html et .github/app-improver-parcours.json"}]}
     assert fcm.check_refs(tmp_path, rep, sha) == []
+
+
+def test_deps_split_and_render():
+    from app_improver import deps
+    out = {"lodash": {"current": "4.17.15", "wanted": "4.17.23", "latest": "4.18.1", "type": None},
+           "ms": {"current": "2.1.3", "wanted": "2.1.3", "latest": "2.1.3", "type": None},
+           "nanoid": {"current": "3.1.20", "wanted": "3.3.20", "latest": "6.0.2", "type": None}}
+    safe, major = deps.split(out)
+    assert sorted(safe) == ["lodash", "nanoid"] and list(major) == ["nanoid"]
+    assert list(deps.beyond_range(out)) == ["lodash"]
+    md = deps.render({"updated": {"lodash": "4.17.15 → 4.17.23"}, "refused": {"x": "tests"}, "major": major,
+                      "beyond": deps.beyond_range(out),
+                      "audit_before": {"critical": 0, "high": 1, "moderate": 0}, "audit_after": {"critical": 0, "high": 0, "moderate": 0}})
+    assert "hautes 1 → 0" in md and "`nanoid` 3.1.20 → 6.0.2" in md and "`lodash` 4.18.1" in md and "`x` : tests" in md

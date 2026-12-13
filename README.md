@@ -38,6 +38,7 @@ de sécurité, et vérifie qu'elle reste juste :
 | `app-improver init` | Sans IA : devine comment lancer l'appli (Next.js, Vite, Nuxt, SvelteKit, Astro, Angular, Flask, FastAPI, Django, site statique), la démarre, trouve ses pages et sa page de connexion, et écrit `.app-improver.toml` (aucun secret : le compte de test vient de l'environnement). |
 | `app-improver guard --pr 42` | Sans IA, donc gratuit : compare la branche à sa base (scores, LCP, TBT, CLS, poids du JS, SEO, réactivité des clics, interface et fonctions, parcours) et commente la PR. Tourne sur toutes les PR. |
 | `app-improver verify --pr 42` | Teste une PR, même écrite par un humain, comme un testeur : vérifie chaque promesse de sa description dans un vrai navigateur, essaie les cas limites et commente un verdict (vérifiée, en partie, bugs avec le parcours qui les reproduit). Ne modifie rien. Environ 0,10 $. |
+| `app-improver deps` | Sans IA : met à jour les dépendances dans la plage autorisée par `package.json` (correctives et mineures), lance tests et build après chaque essai, écarte celles qui cassent, et ouvre une PR avec les failles connues avant → après et les versions majeures à faire à la main. |
 | `app-improver suivi` | Sans IA : vitesse chez les vrais visiteurs Chrome avant/après la dernière PR fusionnée (historique CrUX). |
 | `app-improver bench` | Banc d'essai sur les 16 applis de test intégrées (comparer des modèles, vérifier une version). |
 

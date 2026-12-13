@@ -498,7 +498,8 @@ def build_tools(repo: Path, cfg: AppConfig, runner: AppRunner, state: dict):
 
 def run_all_checks(repo: Path, cfg: AppConfig) -> dict[str, dict]:
     result = {}
-    for name, cmd in (("lint", cfg.lint_cmd), ("tests", cfg.test_cmd), ("build", cfg.build_cmd)):
+    # build avant les tests : des tests de bout en bout s'appuient souvent sur le build frais
+    for name, cmd in (("lint", cfg.lint_cmd), ("build", cfg.build_cmd), ("tests", cfg.test_cmd)):
         if cmd:
             code, out = run(cmd, repo)
             result[name] = {"ok": code == 0, "output": out if code else out[-800:]}

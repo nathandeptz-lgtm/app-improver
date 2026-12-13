@@ -53,6 +53,9 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--base", help="Référence de base (défaut : origin/<base_branch>)")
     g.add_argument("--pr", type=int, help="Commente le résultat sur cette PR")
 
+    dp = sub.add_parser("deps", help="Mises à jour de dépendances sans risque (tests et build à chaque pas), sans IA")
+    dp.add_argument("--no-pr", action="store_true", help="Garde la branche en local")
+
     bn = sub.add_parser("bench", help="Compare plusieurs modèles sur les applis de test")
     bn.add_argument("--models", default="opus,sonnet,haiku", help="ex. opus,sonnet,haiku ou des identifiants complets")
     bn.add_argument("--apps", default="", help="Applis de test (défaut : toutes)")
@@ -68,6 +71,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode == "init":
         from .init import run_init
         return run_init(args.repo, port=args.port, force=args.force, start=not args.sans_lancer)
+    if args.mode == "deps":
+        from .deps import render, run_deps
+        res = run_deps(args.repo, open_pr=not args.no_pr)
+        print(res.get("error") or ((res.get("message", "") + "\n\n") if res.get("message") else "") + render(res))
+        if res.get("pr_url"):
+            print(res["pr_url"])
+        return 1 if res.get("error") else 0
     if args.mode == "suivi":
         return _suivi(args)
     if args.mode == "bench":

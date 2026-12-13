@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "audit, improve, build ou review"
+        description: "audit, improve, build, review ou deps (mises à jour sans risque, sans IA)"
         type: choice
-        options: [improve, audit, build, review]
+        options: [improve, audit, build, review, deps]
         default: improve
       focus:
         description: "perf, ui, seo ou both (audit et improve)"
@@ -132,6 +132,8 @@ jobs:
             app-improver build --issue "$NUMBER"
           elif [ "$MODE" = "review" ]; then
             app-improver review --pr "$PR_INPUT"
+          elif [ "$MODE" = "deps" ]; then
+            npm ci --no-audit --no-fund && app-improver deps
           elif [ "$MODE" = "build" ]; then
             app-improver build "$DESCRIPTION"
           elif [ "$MODE" = "improve" ] && [ -n "$TARGET" ]; then
