@@ -903,3 +903,27 @@ def test_deps_split_and_render():
                       "beyond": deps.beyond_range(out),
                       "audit_before": {"critical": 0, "high": 1, "moderate": 0}, "audit_after": {"critical": 0, "high": 0, "moderate": 0}})
     assert "hautes 1 → 0" in md and "`nanoid` 3.1.20 → 6.0.2" in md and "`lodash` 4.18.1" in md and "`x` : tests" in md
+
+
+def test_modal_must_close_with_escape(tmp_path):
+    import socket
+    import subprocess
+    import sys
+    import time
+    from app_improver import ux
+    (tmp_path / "index.html").write_text(
+        '<!doctype html><html lang=fr><body><h1>CRM</h1>'
+        '<button id=a onclick="document.getElementById(\'m1\').hidden=false">Nouveau contact</button>'
+        '<div id=m1 role=dialog aria-modal=true hidden><p>Fenêtre</p><button onclick="this.parentNode.hidden=true">Fermer</button></div>'
+        '<button id=b onclick="document.getElementById(\'m2\').showModal()">Nouvelle note</button>'
+        '<dialog id=m2><p>Fenêtre native</p></dialog></body></html>', encoding="utf-8")
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+    srv = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "-d", str(tmp_path), "-b", "127.0.0.1"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(1)
+        f = asyncio.run(ux.functional_audit(f"http://127.0.0.1:{port}", ["/"], max_links=0))
+    finally:
+        srv.terminate()
+    iss = [i for i in ux.issues({"fonctions": f}) if i["code"] == "fn_modal_escape"]
+    assert len(iss) == 1 and "Nouveau contact" in iss[0]["detail"], ux.issues({"fonctions": f})

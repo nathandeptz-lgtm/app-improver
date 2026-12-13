@@ -248,6 +248,11 @@ async def ui_audit(base_url: str, pages: list[str], widths=(390, 768, 1280)) -> 
     return res
 
 
+# Fenêtre modale visible (WAI-ARIA dialog) : elle doit se fermer avec Échap.
+MODAL_JS = """() => [...document.querySelectorAll('[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]')]
+  .some(d => (d.checkVisibility ? d.checkVisibility() : d.offsetParent !== null) && d.getBoundingClientRect().width > 0)"""
+
+
 async def _probe_button(ctx, url: str, bid: int, label: str) -> str | None:
     """Clique un bouton sur une page fraîche ; renvoie un problème, ou None s'il fait quelque chose."""
     pg = await ctx.new_page()
@@ -290,6 +295,11 @@ async def _probe_button(ctx, url: str, bid: int, label: str) -> str | None:
             return f"le bouton « {label} » déclenche une erreur JavaScript : {errors[0]}"
         if not st["mut"] and not st["moved"] and not reqs and not popups:
             return f"le bouton « {label} » ne fait rien quand on clique"
+        if await pg.evaluate(MODAL_JS):
+            await pg.keyboard.press("Escape")
+            await pg.wait_for_timeout(350)
+            if await pg.evaluate(MODAL_JS):
+                return f"MODALE la fenêtre ouverte par « {label} » ne se ferme pas avec Échap"
         return None
     except Exception:  # noqa: BLE001  (bouton recouvert, page qui change : pas un défaut avéré)
         return None
@@ -537,7 +547,10 @@ def issues(a: dict | None) -> list[dict]:
         for e in r.get("failed_requests", []):
             add("fn_failed_request", page, "haute", f"requête en échec : {e}")
         for e in r.get("dead_buttons", []):
-            add("fn_dead_button", page, "haute", e)
+            if e.startswith("MODALE "):
+                add("fn_modal_escape", page, "moyenne", e[7:] + " (clavier, WCAG 2.1.2)")
+            else:
+                add("fn_dead_button", page, "haute", e)
         if r.get("stuck_loading"):
             add("fn_stuck_loading", page, "haute", "un indicateur de chargement reste affiché après 2,5 s de calme réseau")
         if r.get("api_failure"):
