@@ -52,3 +52,9 @@ Chaque écran qui charge des données a quatre états : chargement (squelette co
 action), erreur (message clair et bouton « Réessayer », jamais un écran blanc ni « undefined ») et rempli.
 `ux_check` simule une API en panne : une page muette ou bloquée sur « Chargement… » est un défaut.
 Une adresse inconnue doit afficher une vraie page 404 avec un lien vers l'accueil.
+
+## Langue et formats
+Sur une page en français (`<html lang="fr">`), aucun libellé d'interface ne reste en anglais (« Submit »,
+« Loading… », « Search ») ; montants en `1 234,50 €`, dates jour/mois/année, heures `14 h 30`. Utilise
+`Intl.NumberFormat('fr-FR', {style: 'currency', currency: 'EUR'})` et `Intl.DateTimeFormat('fr-FR')` plutôt
+que des formats écrits à la main. Un passage volontairement dans une autre langue porte son propre `lang`.

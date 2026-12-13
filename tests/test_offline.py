@@ -927,3 +927,26 @@ def test_modal_must_close_with_escape(tmp_path):
         srv.terminate()
     iss = [i for i in ux.issues({"fonctions": f}) if i["code"] == "fn_modal_escape"]
     assert len(iss) == 1 and "Nouveau contact" in iss[0]["detail"], ux.issues({"fonctions": f})
+
+
+def test_i18n_untranslated_and_formats():
+    from playwright.async_api import async_playwright
+    from app_improver import ux
+    from app_improver.tools import _launch
+    html = ('<!doctype html><html lang=fr><body><h1>Commandes</h1><button>Submit</button><button>OK</button>'
+            '<button>Enregistrer</button><a href="#">Learn more</a><input placeholder="Search">'
+            '<p>Total : 1,234.50 €</p><p>Livraison le 12/25/2026 à 3 PM</p><p>Le 25/12/2026, 1 234,50 €</p>'
+            '<code>Cancel</code><p lang=en>Cancel</p><button>Menu</button></body></html>')
+
+    async def run(h):
+        async with async_playwright() as p:
+            b = await _launch(p)
+            pg = await b.new_page()
+            await pg.set_content(h)
+            r = await pg.evaluate(ux.I18N_JS)
+            await b.close()
+            return r
+    r = asyncio.run(run(html))
+    assert sorted(r["untranslated"]) == ["Learn more", "Search", "Submit"], r
+    assert len(r["formats"]) == 3, r
+    assert asyncio.run(run(html.replace("lang=fr", "lang=en")))["untranslated"] == []

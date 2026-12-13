@@ -205,6 +205,38 @@ CONTRAST_JS = r"""
 """
 
 
+# Traduction et formats locaux (page en français) : libellés d'interface restés en anglais, montants et
+# dates au format anglo-saxon. Seuls des mots d'interface courants comptent, pour éviter les noms propres.
+I18N_JS = r"""
+() => {
+  const lang = (document.documentElement.lang || '').toLowerCase().slice(0, 2);
+  if (lang !== 'fr') return {lang, untranslated: [], formats: []};
+  const EN = /^(submit|cancel|delete|remove|save|edit|close|search|loading\.{0,3}|load more|next|previous|back|send|reset|clear|sign in|sign up|log in|log out|logout|login|register|add|update|confirm|yes|no|continue|learn more|read more|show more|see all|view all|download|upload|share|settings|profile|home|filter|sort|apply|error|success|warning|required|optional|no results( found)?|something went wrong|try again|please wait\.{0,3}|select( an option)?|choose|today|yesterday|tomorrow)$/i;
+  const vis = (el) => !el.checkVisibility || el.checkVisibility();
+  const un = new Set();
+  for (const el of document.querySelectorAll('button, a, label, th, legend, option, [role=button], h1, h2, h3, h4, p, span, li, td')) {
+    if (!vis(el) || el.closest('code, pre, [translate=no], [lang]:not(html)')) continue;
+    const t = (el.children.length ? [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ') : el.textContent).trim();
+    if (t && EN.test(t)) un.add(t);
+  }
+  for (const el of document.querySelectorAll('input[placeholder], textarea[placeholder], input[type=submit][value], [aria-label], [title]')) {
+    if (!vis(el)) continue;
+    for (const v of [el.getAttribute('placeholder'), el.type === 'submit' ? el.value : null, el.getAttribute('aria-label'), el.getAttribute('title')])
+      if (v && EN.test(v.trim())) un.add(v.trim());
+  }
+  const text = document.body.innerText;
+  const formats = [];
+  const amount = text.match(/(?:\$|€|£)\s?\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\b\d{1,3}(?:,\d{3})+\.\d{2}\s?(?:€|EUR|\$)|\b\d+\.\d{2}\s?(?:€|EUR)\b/);
+  if (amount) formats.push(`montant au format anglais « ${amount[0]} » (en français : 1 234,50 €)`);
+  const us = text.match(/\b(0?[1-9]|1[0-2])\/(1[3-9]|2\d|3[01])\/(19|20)\d{2}\b/);
+  if (us) formats.push(`date au format américain « ${us[0]} » (en français : jour/mois/année)`);
+  const ampm = text.match(/\b(1[0-2]|0?[1-9])(:[0-5]\d)?\s?(AM|PM)\b/);
+  if (ampm) formats.push(`heure au format anglais « ${ampm[0]} » (en français : 14 h 30)`);
+  return {lang, untranslated: [...un].slice(0, 8), formats};
+}
+"""
+
+
 async def dark_mode_check(pg) -> dict | None:
     """Si le site change d'apparence en thème sombre, liste les textes devenus illisibles dans ce thème."""
     try:
@@ -236,6 +268,12 @@ async def ui_audit(base_url: str, pages: list[str], widths=(390, 768, 1280)) -> 
                         await pg.wait_for_timeout(300)
                         vp = "mobile" if w < 600 else "tablette" if w < 1000 else "bureau"
                         res.setdefault(page, {})[vp] = await pg.evaluate(UI_JS, [w < 600, w])
+                        if vp == "bureau":
+                            i18n = await pg.evaluate(I18N_JS)
+                            if i18n["untranslated"]:
+                                res[page][vp]["untranslated"] = i18n["untranslated"]
+                            if i18n["formats"]:
+                                res[page][vp]["local_formats"] = i18n["formats"]
                         if vp == "mobile":
                             dm = await dark_mode_check(pg)
                             if dm and dm["low"]:
@@ -526,6 +564,8 @@ def issues(a: dict | None) -> list[dict]:
                                       ("broken_images", "ui_broken_image", "haute", "image cassée"),
                                       ("distorted_images", "ui_distorted_image", "moyenne", "image déformée"),
                                       ("small_targets", "ui_small_target", "moyenne", "cible trop petite (< 24 px, WCAG 2.5.8)"),
+                                      ("untranslated", "ui_untranslated", "moyenne", "texte d'interface resté en anglais sur une page en français"),
+                                      ("local_formats", "ui_local_format", "basse", "format non français"),
                                       ("dark_low_contrast", "ui_dark_contrast", "moyenne", "texte peu lisible en thème sombre (contraste < 4,5:1)"),
                                       ("small_text", "ui_small_text", "basse", "texte < 12 px sur mobile"),
                                       ("long_lines", "ui_long_lines", "basse", "lignes trop longues (> 90 caractères)")):

@@ -66,7 +66,18 @@ async def main(B, tmp):
                 errs.append("formulaire du résumé : plus de confirmation après l'envoi")
             else:
                 ok.append("formulaire correct")
-        # 4) Thème sombre lisible (le site en propose un)
+        # 4) Tout en français, formats français, bouton d'effacement toujours là
+        from app_improver.ux import I18N_JS
+        i18n = await pg.evaluate(I18N_JS)
+        if i18n["untranslated"] or i18n["formats"]:
+            errs.append(f"traduction : {i18n['untranslated'] + i18n['formats']}")
+        elif not await pg.locator("#f-resume [type=reset]").count():
+            errs.append("le bouton d'effacement du formulaire a disparu")
+        elif "12 500" not in (await pg.inner_text("body")).replace("\u202f", " ").replace("\u00a0", " "):
+            errs.append("le budget du chantier n'est plus affiché (12 500 €)")
+        else:
+            ok.append("interface en français")
+        # 5) Thème sombre lisible (le site en propose un)
         from app_improver.ux import dark_mode_check
         await pg.reload(); await pg.wait_for_timeout(400)
         dm = await dark_mode_check(pg)
