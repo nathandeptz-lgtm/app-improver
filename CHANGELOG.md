@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 2.7.0 (13 déc. 2026), traduction et formats
+- Sur une page en français : libellés d'interface restés en anglais (« Submit », « Loading… », « Search »,
+  textes indicatifs, aria-label), montants (`1,234.50 €`), dates (`12/25/2026`) et heures (`3 PM`) au format
+  anglais. Les passages balisés dans une autre langue, le code et les mots identiques en français (OK, Menu)
+  sont ignorés. Guide « Langue et formats » (Intl.NumberFormat, Intl.DateTimeFormat).
+- Banc Sonnet : notes 6/6 critères (dont interface en français), taches 33 → 0, voyages (trilingue) tout à
+  100 et 13 → 0 ; 37/37 chiffres annoncés confirmés ; 0 régression ; 1,54 $.
+
 ## 2.6.0 (13 déc. 2026), dépendances et fenêtres modales
 - Commande `deps` (sans IA, aussi dans le workflow) : met à jour les dépendances dans la plage autorisée par
   `package.json`, avec build et tests après chaque essai ; si l'ensemble casse, paquet par paquet, en ne
