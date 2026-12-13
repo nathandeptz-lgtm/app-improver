@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 3.2.0 (13 déc. 2026), réparation SEO
+- Passe de réparation aussi quand un problème SEO grave reste à la fin (contenu visible seulement après
+  JavaScript, extraits interdits, sitemap vers des pages non indexables, page orpheline).
+- Guide : comment écrire en HTML statique une liste construite en JavaScript à partir d'un JSON.
+- Banc Sonnet voyages (trilingue) : 42 → 0 problèmes SEO (contre 42 → 6 en 3.1), perf 63 → 100, réactivité
+  des clics 1 408 → 96 ms, 0 régression, 0,97 $. epicerie et dashboard non lancés (crédit API épuisé).
+
 ## 3.1.0 (13 déc. 2026), référencement et réponses IA
 D'après le guide de Google sur l'IA générative dans la recherche (mai 2026) et ses règles sur les sitemaps
 et les données structurées :
