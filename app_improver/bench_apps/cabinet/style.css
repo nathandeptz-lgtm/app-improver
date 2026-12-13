@@ -1,0 +1,5 @@
+body{font-family:Georgia,serif;margin:0;color:#1d2433;line-height:1.6}
+header,footer{background:#1d2433;color:#fff;padding:1rem 1.5rem}
+header a,footer a{color:#fff;margin-right:1rem}
+.page{max-width:46rem;margin:0 auto;padding:1.5rem}
+h1{font-size:1.9rem;line-height:1.2}

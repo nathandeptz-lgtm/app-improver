@@ -1016,3 +1016,64 @@ def test_production_errors_sentry_and_crawl(monkeypatch):
         srv.shutdown()
     c = pe["crawl"][0]
     assert c["page"] == "/" and c["js_errors"] and "500 /api/x" in c["failed"], pe
+
+
+def test_seo_referencement_31():
+    import http.server
+    import threading
+    from app_improver.seo import _jsonld, orphan_issues, page_issues, sitemap_url_issues
+
+    url = "http://localhost:4176/services.html"
+    codes = lambda **kw: {i["code"]: i["severity"] for i in page_issues(_seo_page(**kw), url, "")}  # noqa: E731
+    assert codes(robots="index, max-snippet:0")["snippet_blocked"] == "haute"
+    assert codes(x_robots="nosnippet")["snippet_blocked"] == "haute"
+    assert "snippet_blocked" not in codes(robots="noindex, nosnippet")  # déjà en noindex : une seule alerte
+    assert "snippet_blocked" not in codes(robots="max-snippet:160")
+    assert codes(words=300, nosnippet_words=250)["snippet_blocked"] == "moyenne"
+    assert codes(has_main=False)["main_missing"] == "basse" and "main_missing" not in codes()
+
+    t, e = _jsonld(['{"@context":"https://schema.org","@type":"Article","headline":"Guide du divorce"}'],
+                   "résilier un bail commercial : ce qu'il faut savoir")
+    assert any("datePublished" in x for x in e) and any("absent du texte visible" in x for x in e)
+    t, e = _jsonld(['{"@context":"https://schema.org","@type":"Article","headline":"Résilier un bail commercial",'
+                    '"dateModified":"2026-12-02"}'], "résilier un bail commercial : ce qu'il faut savoir")
+    assert e == []
+    t, e = _jsonld(['{"@context":"https://schema.org","@type":"LocalBusiness","name":"X",'
+                    '"aggregateRating":{"ratingValue":"4.8"},"offers":{"@type":"Offer","price":"10"}}'])
+    assert {x.split(" :")[0] for x in e} == {"LocalBusiness", "aggregateRating", "Offer"}
+    t, e = _jsonld(['{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"name":"A"}]}'])
+    assert any("position" in x for x in e)
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            pages = {"/": '<link rel="canonical" href="https://ex.fr/">', "/a.html": '<meta name="robots" content="noindex">',
+                     "/b.html": '<link rel="canonical" href="https://ex.fr/b.html">'}
+            path = self.path.split("?")[0]
+            if path not in pages:
+                self.send_response(404); self.end_headers(); return
+            self.send_response(200); self.end_headers(); self.wfile.write(pages[path].encode())
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    o = f"http://127.0.0.1:{srv.server_port}"
+    sm = ('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+          + "".join(f"<url><loc>https://ex.fr{p}</loc><lastmod>{d}</lastmod></url>" for p, d in
+                    (("/", "2026-01-02"), ("/a.html", "2026-01-02"), ("/b.html?ref=x", "2099-01-01"), ("/zz.html", "2026-01-02")))
+          + "</urlset>")
+    try:
+        iss = {i["code"]: i["detail"] for i in sitemap_url_issues(sm, o, (), {})}
+    finally:
+        srv.shutdown()
+    assert "/a.html (noindex)" in iss["sitemap_bad_url"] and "/zz.html (HTTP 404)" in iss["sitemap_bad_url"]
+    assert "/b.html?ref=x (canonical vers /b.html)" in iss["sitemap_bad_url"] and "/ (" not in iss["sitemap_bad_url"]
+    assert "2099" in iss["sitemap_lastmod"]
+
+    b = "http://x"
+    pages = {"/": {"status": 200, "_links": [b + "/a.html"]}, "/a.html": {"status": 200, "_links": [b + "/"]},
+             "/equipe.html": {"status": 200, "_links": [b + "/", b + "/equipe.html"]}}
+    o = orphan_issues(pages, b)
+    assert o and "/equipe.html" in o[0]["detail"] and "/a.html" not in o[0]["detail"]
+    assert all("_links" not in p for p in pages.values())

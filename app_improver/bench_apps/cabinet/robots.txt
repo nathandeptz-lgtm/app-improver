@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://cabinet-morel-avocats.fr/sitemap.xml

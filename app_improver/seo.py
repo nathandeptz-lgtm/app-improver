@@ -45,6 +45,9 @@ PAGE_JS = """
     vague_links: all('a[href]').filter(a => /^(ici|cliquez ici|en savoir plus|lire la suite|click here|read more|here|more)$/i.test(a.innerText.trim())).length,
     links: [...new Set(links)].slice(0, 200),
     words: document.body ? document.body.innerText.split(/\\s+/).filter(Boolean).length : 0,
+    nosnippet_words: all('[data-nosnippet]').map(e => e.innerText.split(/\\s+/).filter(Boolean).length).reduce((a, b) => a + b, 0),
+    has_main: !!q('main, [role="main"]'),
+    text: document.body ? document.body.innerText.toLowerCase().replace(/\\s+/g, ' ').slice(0, 60000) : '',
   };
 }
 """
@@ -72,7 +75,34 @@ def _raw_has(html: str, text: str | None) -> bool:
     return text.strip()[:40].lower() in plain.lower()
 
 
-def _jsonld(blocks: list[str]) -> tuple[list[str], list[str]]:
+REQUIRED = {  # propriétés requises par Google Search Central pour le résultat enrichi
+    "BreadcrumbList": ("itemListElement",), "Event": ("name", "startDate", "location"),
+    "Recipe": ("name", "image"), "VideoObject": ("name", "thumbnailUrl", "uploadDate"),
+    "LocalBusiness": ("name", "address"), "Restaurant": ("name", "address"), "Store": ("name", "address"),
+    "JobPosting": ("title", "description", "datePosted", "hiringOrganization"),
+    "Organization": ("name",), "Review": ("itemReviewed", "reviewRating", "author"),
+}
+
+
+def _txt(v) -> str:
+    if isinstance(v, dict):
+        v = v.get("name") or ""
+    return str(v or "").strip()
+
+
+def _visible(name: str, text: str) -> bool:
+    """Le nom ou titre déclaré se retrouve-t-il dans le texte visible ? (ponctuation et casse ignorées)"""
+    norm = lambda x: re.sub(r"[^\w]+", " ", x.lower()).strip()  # noqa: E731
+    n, t = norm(name), norm(text)
+    if not n or not t:
+        return True
+    if n in t:
+        return True
+    words = [w for w in n.split() if len(w) > 3]
+    return bool(words) and sum(w in t for w in words) >= 0.7 * len(words)
+
+
+def _jsonld(blocks: list[str], text: str = "") -> tuple[list[str], list[str]]:
     types, errors = [], []
     for b in blocks:
         try:
@@ -85,15 +115,39 @@ def _jsonld(blocks: list[str]) -> tuple[list[str], list[str]]:
             if not isinstance(it, dict):
                 continue
             t = it.get("@type")
-            for x in (t if isinstance(t, list) else [t]):
-                if x:
-                    types.append(str(x))
+            tl = [str(x) for x in (t if isinstance(t, list) else [t]) if x]
+            types += tl
             if "@context" not in it and "@context" not in (data if isinstance(data, dict) else {}):
                 errors.append(f"{t} : @context manquant")
-            if t == "Product" and not any(k in it for k in ("offers", "review", "aggregateRating")):
+            if "Product" in tl and not any(k in it for k in ("offers", "review", "aggregateRating")):
                 errors.append("Product : il faut offers, review ou aggregateRating")
-            if t in ("Article", "NewsArticle", "BlogPosting") and "headline" not in it:
-                errors.append(f"{t} : headline manquant")
+            if any(x in ("Article", "NewsArticle", "BlogPosting") for x in tl):
+                if "headline" not in it:
+                    errors.append(f"{t} : headline manquant")
+                if not any(k in it for k in ("datePublished", "dateModified")):
+                    errors.append(f"{t} : datePublished ou dateModified manquant (fraîcheur du contenu)")
+            for x in tl:
+                miss = [k for k in REQUIRED.get(x, ()) if not it.get(k)]
+                if miss:
+                    errors.append(f"{x} : {', '.join(miss)} manquant")
+            if "BreadcrumbList" in tl:
+                for i, el in enumerate(it.get("itemListElement") or []):
+                    if isinstance(el, dict) and ("position" not in el or not (_txt(el.get("name")) or _txt(el.get("item")))):
+                        errors.append(f"BreadcrumbList : élément {i + 1} sans position ou sans nom")
+                        break
+            offers = it.get("offers")
+            for o in (offers if isinstance(offers, list) else [offers] if isinstance(offers, dict) else []):
+                if o.get("@type", "Offer") == "Offer" and ("price" not in o or "priceCurrency" not in o):
+                    errors.append("Offer : price et priceCurrency requis")
+                    break
+            ar = it.get("aggregateRating")
+            if isinstance(ar, dict) and ("ratingValue" not in ar or not any(k in ar for k in ("ratingCount", "reviewCount"))):
+                errors.append("aggregateRating : ratingValue et ratingCount (ou reviewCount) requis")
+            # Les données structurées doivent décrire ce que la page montre (règle générale Google).
+            if text and any(x in ("Product", "Article", "NewsArticle", "BlogPosting", "Recipe", "Event") for x in tl):
+                name = _txt(it.get("headline") or it.get("name"))
+                if name and not _visible(name, text):
+                    errors.append(f"{tl[0]} « {name[:60]} » absent du texte visible de la page")
     return types, errors
 
 
@@ -111,6 +165,16 @@ def page_issues(p: dict, page_url: str, origin: str, extra_hosts: tuple = ()) ->
         add("noindex", "haute", "page en noindex : absente de Google")
     if p.get("x_robots") and "noindex" in p["x_robots"].lower():
         add("noindex", "haute", "en-tête X-Robots-Tag noindex")
+    # Sans extrait, une page ne peut pas être citée dans AI Overviews ni AI Mode (guide IA de Google, 2026).
+    for src, v in (("meta robots", p.get("robots")), ("X-Robots-Tag", p.get("x_robots"))):
+        v = (v or "").lower()
+        if "noindex" not in v and ("nosnippet" in v or re.search(r"max-snippet\s*:\s*0\b", v)):
+            add("snippet_blocked", "haute", f"{src} interdit les extraits (nosnippet / max-snippet:0) : "
+                                            "page exclue des réponses IA de Google et des extraits")
+            break
+    if p.get("words", 0) >= 80 and p.get("nosnippet_words", 0) > 0.5 * p["words"]:
+        add("snippet_blocked", "moyenne", f"data-nosnippet couvre {p['nosnippet_words']} mots sur {p['words']} : "
+                                          "l'essentiel du texte ne peut pas être cité")
     t = p.get("title")
     if not t:
         add("title_missing", "haute", "pas de <title>")
@@ -145,6 +209,8 @@ def page_issues(p: dict, page_url: str, origin: str, extra_hosts: tuple = ()) ->
     elif p.get("words", 0) >= 60 and p.get("raw_words", p.get("words", 0)) < 0.3 * p["words"]:
         add("content_js_only", "moyenne", f"texte quasi absent du HTML initial ({p['raw_words']} mots sur "
                                           f"{p['words']}) : le contenu dépend du JavaScript")
+    if "has_main" in p and not p["has_main"]:
+        add("main_missing", "basse", "pas de <main> : contenu principal mal distingué (Google, agents IA)")
     if p.get("words", 0) < 80:
         add("thin_content", "basse", f"contenu très court ({p.get('words', 0)} mots)")
     if not p.get("og_title") or not p.get("og_image"):
@@ -177,7 +243,8 @@ PRIVATE_SKIP = {"noindex", "description_missing", "description_length", "canonic
                 "jsonld_no_rich_result", "hreflang_invalid", "hreflang_relative", "duplicate_description",
                 "hreflang_no_self", "hreflang_no_xdefault", "hreflang_lang_mismatch", "hreflang_no_return",
                 "robots_missing", "robots_block_all", "sitemap_missing", "sitemap_incomplete", "sitemap_invalid",
-                "robots_blocks_search", "robots_blocks_ai_search", "robots_blocks_resources"}
+                "robots_blocks_search", "robots_blocks_ai_search", "robots_blocks_resources", "snippet_blocked",
+                "sitemap_bad_url", "sitemap_lastmod", "orphan_page", "main_missing"}
 
 
 async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, production_url: str = "",
@@ -221,7 +288,7 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
                     info["raw_h1_ok"] = _raw_has(raw, info["h1"][0]) if info["h1"] else True
                     body = re.sub(r"(?is)<(script|style|head|noscript|template)[^>]*>.*?</\1>", " ", raw)
                     info["raw_words"] = len(re.sub(r"<[^>]+>", " ", body).split())
-                    info["jsonld_types"], info["jsonld_errors"] = _jsonld(info.pop("jsonld", []))
+                    info["jsonld_types"], info["jsonld_errors"] = _jsonld(info.pop("jsonld", []), info.pop("text", ""))
                 result["pages"][page] = info
         finally:
             await browser.close()
@@ -229,6 +296,7 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
     # Liens internes : chaque URL vérifiée une seule fois, plafonnée pour rester rapide.
     for page, info in result["pages"].items():
         broken = []
+        info["_links"] = info.get("links", [])
         for link in info.pop("links", []):
             link = link.split("#")[0]
             if not link or link.startswith(("mailto:", "tel:")):
@@ -281,8 +349,10 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
         if in_sitemap and missing:
             site_issues.append({"code": "sitemap_incomplete", "severity": "basse",
                                 "detail": "pages absentes du sitemap : " + ", ".join(missing[:5])})
+        site_issues += sitemap_url_issues(sm, origin, extra_hosts, link_status)
     else:
         site_issues.append({"code": "sitemap_missing", "severity": "moyenne", "detail": "pas de sitemap.xml"})
+    site_issues += orphan_issues(result["pages"], base)
     for key, label in (("title", "titre"), ("description", "description")):
         seen: dict[str, list[str]] = {}
         for page, info in result["pages"].items():
@@ -307,6 +377,83 @@ async def seo_audit(base_url: str, pages: list[str], check_links: int = 60, prod
     result["counts"] = counts(result)
     return result
 
+
+
+LASTMOD_RE = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$")
+
+
+def sitemap_url_issues(sm: str, origin: str, extra_hosts: tuple, cache: dict, limit: int = 40) -> list[dict]:
+    """Le sitemap ne doit lister que des pages indexables : 200, sans noindex, canonical vers elles-mêmes."""
+    import datetime
+    try:
+        root = ET.fromstring(sm)
+    except ET.ParseError:
+        return []
+    out, bad, lm_bad, lm = [], [], [], []
+    today = datetime.date.today().isoformat()
+    for url_el in [e for e in root.iter() if e.tag.endswith("}url") or e.tag == "url"][:limit]:
+        loc = next((c.text.strip() for c in url_el if c.tag.endswith("loc") and c.text), "")
+        mod = next((c.text.strip() for c in url_el if c.tag.endswith("lastmod") and c.text), "")
+        if mod:
+            lm.append(mod)
+            if not LASTMOD_RE.match(mod) or mod[:10] > today:
+                lm_bad.append(mod)
+        if not loc:
+            continue
+        sp = urllib.parse.urlsplit(loc)
+        local = origin + (sp.path or "/") + (f"?{sp.query}" if sp.query else "")
+        st, raw, headers = _fetch(local, timeout=10)
+        cache.setdefault(local, st)
+        path = sp.path or "/"
+        if st >= 400 or st == 0:
+            bad.append(f"{path} (HTTP {st or 'aucune réponse'})")
+            continue
+        robots = " ".join(re.findall(r"(?is)<meta[^>]+name=[\"'](?:robots|googlebot)[\"'][^>]*>", raw)).lower()
+        xr = next((v for k, v in headers.items() if k.lower() == "x-robots-tag"), "").lower()
+        if "noindex" in robots or "noindex" in xr:
+            bad.append(f"{path} (noindex)")
+            continue
+        m = re.search(r"(?is)<link[^>]+rel=[\"']canonical[\"'][^>]*>", raw)
+        href = re.search(r"href=[\"']([^\"']+)", m.group(0)) if m else None
+        if href:
+            cu = urllib.parse.urlsplit(urllib.parse.urljoin(loc, href.group(1)))
+            cp = cu.path or "/"
+            if cp.rstrip("/") != path.rstrip("/") or cu.query != sp.query:
+                shown = path + (f"?{sp.query}" if sp.query else "")
+                bad.append(f"{shown} (canonical vers {cp}{'?' + cu.query if cu.query else ''})")
+    if bad:
+        out.append({"code": "sitemap_bad_url", "severity": "moyenne",
+                    "detail": "le sitemap liste des pages non indexables : " + ", ".join(bad[:5])})
+    if lm_bad:
+        out.append({"code": "sitemap_lastmod", "severity": "basse",
+                    "detail": "lastmod invalide ou dans le futur : " + ", ".join(sorted(set(lm_bad))[:3])})
+    elif len(lm) >= 5 and len(set(lm)) == 1:
+        out.append({"code": "sitemap_lastmod", "severity": "basse",
+                    "detail": f"même lastmod ({lm[0]}) sur les {len(lm)} pages : Google l'ignore s'il n'est pas fiable"})
+    return out
+
+
+def orphan_issues(pages: dict, base: str) -> list[dict]:
+    """Page qu'aucune autre page examinée ne lie : Google et les visiteurs la trouvent mal."""
+    ok = {p: i for p, i in pages.items() if i.get("status", 0) and i["status"] < 400 and "_links" in i}
+    if len(ok) < 3:
+        return []
+    norm = lambda u: (urllib.parse.urlsplit(u).path.rstrip("/") or "/").removesuffix("/index.html") or "/"  # noqa: E731
+    linked = {}
+    for p, i in ok.items():
+        me = norm(base + "/" + p.lstrip("/"))
+        for link in i.pop("_links"):
+            t = norm(link.split("#")[0])
+            if t != me:
+                linked.setdefault(t, set()).add(p)
+    orphans = [p for p in ok if norm(base + "/" + p.lstrip("/")) not in ("/", "/index.html")
+               and "/:" not in p and not linked.get(norm(base + "/" + p.lstrip("/")))]
+    for i in pages.values():
+        i.pop("_links", None)
+    if not orphans:
+        return []
+    return [{"code": "orphan_page", "severity": "moyenne",
+             "detail": "page liée par aucune autre page : " + ", ".join(orphans[:5])}]
 
 def _hpath(href: str, hosts: tuple) -> str | None:
     """Chemin d'une URL hreflang si elle vise le site testé (local ou domaine public), sinon None."""
@@ -427,7 +574,7 @@ def counts(audit: dict) -> dict:
 
 # Problèmes qu'une PR ne doit jamais introduire.
 BLOCKING = {"status", "noindex", "title_missing", "canonical_other_host", "viewport_missing", "broken_link",
-            "robots_block_all", "jsonld_invalid", "content_js_only", "sitemap_invalid"}
+            "robots_block_all", "jsonld_invalid", "content_js_only", "sitemap_invalid", "snippet_blocked"}
 
 
 def seo_gate(before: dict | None, after: dict | None) -> list[str]:

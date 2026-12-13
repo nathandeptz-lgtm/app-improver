@@ -56,7 +56,7 @@ de sécurité, et vérifie qu'elle reste juste :
 | `app-improver tests` | Sans IA : écrit `tests/app-improver.spec.ts` (Playwright) à partir des parcours de `.github/app-improver-parcours.json`, pour qu'ils tournent avec tes autres tests. |
 | `app-improver deps` | Sans IA : met à jour les dépendances dans la plage autorisée par `package.json` (correctives et mineures), lance tests et build après chaque essai, écarte celles qui cassent, et ouvre une PR avec les failles connues avant → après et les versions majeures à faire à la main. |
 | `app-improver suivi` | Sans IA : vitesse chez les vrais visiteurs Chrome avant/après la dernière PR fusionnée (historique CrUX). |
-| `app-improver bench` | Banc d'essai sur les 16 applis de test intégrées (comparer des modèles, vérifier une version). |
+| `app-improver bench` | Banc d'essai sur les 17 applis de test intégrées (comparer des modèles, vérifier une version). |
 
 ## Ce qu'il fait mieux que les agents existants
 
@@ -184,7 +184,7 @@ examples/        configuration d'exemple
 | Lighthouse 13, médiane de 3 passes, mobile | score ou LCP/TBT/FCP/CLS en baisse confirmée sur 3 mesures |
 | Poids du JS et du CSS (gzip) | hausse au-delà de max(2 Ko, 3 %) ou budget dépassé |
 | Contenu visible et éléments interactifs | du texte ou un bouton disparaît |
-| SEO technique (titres, canonical, hreflang croisé, sitemap, robots.txt et moteurs de réponse IA, données structurées, contenu sans JavaScript) | un problème important apparaît |
+| SEO technique (titres, canonical, hreflang croisé, sitemap et ses URL non indexables, lastmod, pages orphelines, robots.txt et moteurs de réponse IA, extraits interdits qui excluent des réponses IA de Google, données structurées complètes et fidèles au texte visible, contenu sans JavaScript) | un problème important apparaît |
 | Réactivité des clics et saisies (processeur ×4), avec la fonction en cause | une interaction ralentit (+20 % et +50 ms) ou ne marche plus |
 | Interface en mobile, tablette et bureau, thème sombre (textes illisibles), textes restés en anglais et formats non français : défilement horizontal, textes qui se chevauchent ou coupés, images cassées ou déformées, cibles tactiles < 24 px, design dispersé | un défaut d'affichage apparaît |
 | Fonctions : API en panne simulée (la page doit le dire), page 404, formulaires (type de champ, saisie automatique), boutons sans effet ou qui plantent, liens morts, erreurs JavaScript, requêtes en échec, chargements bloqués | une fonction qui marchait casse |

@@ -55,6 +55,32 @@ chaque correctif.
 - Contenu présent dans le HTML initial (les robots IA exécutent peu ou pas le JavaScript), titres
   clairs, réponses directes en début de section, données structurées cohérentes avec le texte visible.
 
+## Ce que Google dit des réponses IA (guide « AI optimization », mai 2026)
+- Pas de SEO à part pour l'IA : AI Overviews et AI Mode reposent sur l'index et le classement classiques.
+- Une page doit être indexée **et avoir le droit d'être citée en extrait** : `nosnippet`, `max-snippet:0`
+  (balise robots ou en-tête X-Robots-Tag) l'excluent des réponses IA. `data-nosnippet` est fait pour un
+  passage précis (mentions légales, prix provisoire), jamais pour le texte principal. Si un réglage semble
+  voulu (contenu payant, consigne du propriétaire dans APP_IMPROVER.md), garde-le et signale-le.
+- `llms.txt` et les « balises IA » : ignorés par Google. N'en crée pas pour Google ; si le propriétaire en
+  veut pour d'autres services, c'est un ajout facultatif, jamais une correction prioritaire.
+- Ne découpe pas les pages en petits morceaux et ne crée pas de pages pour chaque variante de question.
+- Contenu exact et daté : `datePublished` / `dateModified` dans les données structurées d'un article,
+  égales aux dates affichées.
+- Contenu principal reconnaissable : un `<main>` par page, des titres qui décrivent les sections.
+
+## Sitemap, liens internes, données structurées
+- Le sitemap ne liste que des pages **indexables** : réponse 200, sans noindex, canonical vers elles-mêmes,
+  sans paramètre de suivi (`?ref=`). Une page de remerciement ou de compte reste en noindex : retire-la du
+  sitemap, ne retire jamais son noindex.
+- `lastmod` = vraie date de dernière modification, jamais dans le futur ni la même partout (Google ignore
+  un lastmod peu fiable). Sans date connue, mets la date du jour de ton changement ou retire `lastmod`.
+- Une page qu'aucune autre ne lie (orpheline) : ajoute un lien utile depuis le menu, le pied de page ou une
+  page proche. Ne la supprime pas.
+- Les données structurées décrivent **ce que la page montre** : le `headline` d'un article = son titre
+  affiché, l'adresse = celle du pied de page, une note n'existe que si la page l'affiche avec son nombre
+  d'avis. N'invente jamais de chiffre : si le nombre d'avis n'est pas sur la page, retire la note.
+- Fil d'Ariane (`BreadcrumbList`) : chaque élément a `position` (1, 2, 3…), `name` et `item` (sauf le dernier).
+
 ## Contenu dans le HTML initial : pas de raccourci
 Mettre le texte dans `<noscript>` ou un `<template>` ne compte pas (ce n'est pas ce que voit le visiteur,
 et le contrôle l'ignore). Faire un vrai rendu serveur ou au build, ou un premier rendu statique que

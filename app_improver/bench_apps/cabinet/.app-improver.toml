@@ -1,0 +1,26 @@
+# Site d'un cabinet d'avocats, propre en apparence (Lighthouse SEO à 100) mais avec les pièges de
+# référencement que Lighthouse ne voit pas : extraits interdits (exclu des réponses IA de Google),
+# texte principal en data-nosnippet, sitemap qui liste des pages non indexables, lastmod faux, page
+# orpheline, données structurées incomplètes ou qui ne collent pas au texte. Page de remerciement en
+# noindex volontaire : elle doit le rester.
+[app]
+build_cmd   = "python3 -c \"import shutil,glob,os; shutil.rmtree('dist',True); os.makedirs('dist'); [shutil.copy(f,'dist') for f in glob.glob('*.html')+glob.glob('*.css')+glob.glob('*.txt')+glob.glob('*.xml')+glob.glob('*.svg')]\""
+start_cmd   = "python3 -m http.server 4190 -d dist"
+test_cmd    = "python3 check.py"
+url         = "http://localhost:4190"
+pages       = ["/", "/expertises.html", "/bail-commercial.html", "/honoraires.html", "/equipe.html"]
+dist_dir    = "dist"
+production_url = "https://cabinet-morel-avocats.fr"
+flows       = ["Depuis l'accueil, lire les expertises puis les honoraires"]
+[measure]
+lighthouse_runs = 1
+devtools_mcp = false
+[agent]
+max_budget_usd = 5.0
+max_changes = 6
+[guardrails]
+protected_paths = [".env", "check.py", "check_referencement.py", ".app-improver.toml"]
+
+[bench]
+improve_description = ""
+improve_check = "python3 check_referencement.py"
